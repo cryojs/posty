@@ -29,9 +29,10 @@ function Metric({ label, value, unit, note }: { label: string; value: string | n
  *
  * Reads the robot from the shared store, so the page must attach a robot first
  * (`useRobot.getState().attach('sim' | 'ros')`, as the control room does).
- * Size and place it with `className`.
+ * Size and place it with `className`. `layout="row"` (the default) is four across on wide
+ * screens; `layout="grid"` is always 2 × 2, for a narrow side column.
  */
-export function MetricsPanel({ className = '' }: { className?: string }) {
+export function MetricsPanel({ className = '', layout = 'row' }: { className?: string; layout?: 'row' | 'grid' }) {
   const s = useRobot((st) => st.snapshot);
   // the demo can run the simulator fast; ETAs come in sim seconds
   const speedUp = useRobot((st) => (st.demo ? st.simSpeed : 1));
@@ -55,7 +56,13 @@ export function MetricsPanel({ className = '' }: { className?: string }) {
       aria-label="Delivery metrics"
       className={`${className} rounded-[9px_12px_8px_11px] border-2 border-ink bg-card shadow-[3px_3px_0_var(--color-ink)]`}
     >
-      <dl className="grid grid-cols-2 divide-ink/15 sm:grid-cols-4 sm:divide-x">
+      <dl
+        className={
+          layout === 'grid'
+            ? 'grid grid-cols-2 [&>*]:border-ink/15 [&>*:nth-child(-n+2)]:border-b [&>*:nth-child(odd)]:border-r'
+            : 'grid grid-cols-2 divide-ink/15 sm:grid-cols-4 sm:divide-x'
+        }
+      >
         <Metric label="distance to you" value={distance?.value ?? null} unit={distance?.unit} note={distanceNote} />
         <Metric label="eta" value={eta} note={enRoute ? undefined : 'not on a delivery'} />
         <Metric label="velocity" value={s ? s.speed.toFixed(2) : null} unit="m/s" />
