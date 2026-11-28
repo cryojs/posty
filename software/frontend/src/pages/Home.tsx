@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../auth';
+import { logOut, useAuth } from '../auth';
 import { BRAND } from '../brand';
 import { PaperCityScene } from '../components/city/PaperCity';
 import { RobotDoodle } from '../components/doodles';
@@ -10,9 +10,9 @@ import { LandingGlobe } from '../components/locate/LandingGlobe';
 /** The posty logo as a die-cut sticker. */
 function PaperLogo() {
   return (
-    <span className="sticker relative inline-flex -rotate-2 items-center gap-1.5 px-3 py-1.5">
-      <RobotDoodle className="h-8 w-9 -scale-x-100" />
-      <span className="font-title text-2xl leading-none text-mail-red">{BRAND.short}</span>
+    <span className="sticker landing-logo relative inline-flex -rotate-2 items-center gap-2">
+      <RobotDoodle className="h-10 w-11 -scale-x-100" />
+      <span className="landing-wordmark">{BRAND.short}<span className="landing-logo-dot" aria-hidden>.</span></span>
     </span>
   );
 }
@@ -61,8 +61,9 @@ export function Home() {
   const show = ordering ? 'pointer-events-none opacity-0 transition-opacity duration-500' : 'paper-in';
 
   return (
-    <div className="relative h-dvh overflow-hidden bg-[#e9c4bd]">
+    <div className="landing-page relative h-dvh overflow-hidden bg-[#d6eaf2]">
       {!cityGone && <PaperCityScene className="absolute inset-0" leaving={ordering} onReady={() => setCityReady(true)} />}
+      <div className="landing-wash" aria-hidden />
       <PaperLoader ready={cityReady} />
 
       <LandingGlobe
@@ -71,30 +72,33 @@ export function Home() {
         onLanded={(inStart) => navigate('/demo', { state: { order: { inStart } } })}
       />
 
-      <header className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 py-3 sm:px-6 ${show}`}>
+      <header className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between landing-header ${show}`}>
         <Link to="/" aria-label={`${BRAND.site} home`} className="pointer-events-auto">
           <PaperLogo />
         </Link>
-        {/* the team's way in to the real robot: log in, or straight there if already logged in */}
-        <Link
-          to={team ? '/control' : '/login'}
-          state={team ? undefined : { from: '/control' }}
-          className="sticker sticker-blue pointer-events-auto relative rotate-2 px-5 py-1.5 text-lg"
-        >
-          login
-        </Link>
+        <div className="pointer-events-auto flex items-center gap-3 sm:gap-5">
+          {team ? (
+            <button type="button" onClick={logOut} className="sticker sticker-blue landing-login relative rotate-2">log out</button>
+          ) : (
+            <Link to="/login" state={{ from: '/control?map=lidar' }} className="sticker sticker-blue landing-login relative rotate-2">log in</Link>
+          )}
+        </div>
       </header>
 
-      <div className={`pointer-events-none absolute inset-x-0 top-[11%] z-10 flex flex-col items-center px-4 text-center ${show}`}>
-        <h1 className="text-6xl sm:text-8xl">
-          <CutLetters text={`meet ${BRAND.name.toLowerCase()}.`} />
+      <div className={`landing-hero pointer-events-none absolute inset-x-0 z-10 flex flex-col items-center px-4 text-center ${show}`}>
+        <h1 className="landing-title" aria-label={`meet ${BRAND.name.toLowerCase()}`} >
+          <span className="landing-meet" aria-hidden><CutLetters text="meet" /></span>
+          <span className="landing-posty" aria-hidden><CutLetters text={`${BRAND.name.toLowerCase()}.`} /></span>
         </h1>
-        <p className="paper-tape mt-4 -rotate-1 px-5 py-1.5 text-lg sm:text-2xl">{BRAND.tagline}</p>
+        <p className="paper-tape landing-tagline -rotate-1">{BRAND.tagline}</p>
         <button
           type="button"
           onClick={() => setOrdering(true)}
-          className="sticker sticker-red pointer-events-auto relative mt-7 -rotate-2 px-10 py-3 text-3xl sm:text-4xl"
+          className="sticker sticker-red landing-order pointer-events-auto relative -rotate-2"
         >
+          <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
+            <path d="m3 8 11-5 11 5v13l-11 5-11-5V8Z" /><path d="m3 8 11 5 11-5M14 13v13M8.5 5.5l11 5v6l-5.5 2.5" />
+          </svg>
           order
         </button>
       </div>

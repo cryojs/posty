@@ -137,7 +137,7 @@ function window4(g: CanvasRenderingContext2D, x: number, y: number, w: number, h
   g.stroke();
 }
 
-function text(g: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string, font = '"Bricolage Grotesque", system-ui, sans-serif') {
+function text(g: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string, font = '"Bricolage Grotesque Variable", system-ui, sans-serif') {
   g.fillStyle = color;
   g.font = `800 ${size}px ${font}`;
   g.textAlign = 'center';

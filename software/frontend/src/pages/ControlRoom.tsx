@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { logOut } from '../auth';
+import { logOut, useAuth } from '../auth';
 import { BRAND } from '../brand';
 import { Launch } from '../components/Launch';
 import { Logo } from '../components/doodles';
@@ -140,6 +140,7 @@ export function ControlRoom({ demo }: { demo: boolean }) {
   useRobot((s) => s.snapshot?.mapVersion);
   const error = useRobot((s) => s.error);
   const navigate = useNavigate();
+  const team = useAuth().status === 'in';
   // ?robot=ws://<pi>:9090 links the live robot without a rebuild
   const mode = demo ? 'sim' : new URLSearchParams(location.search).has('robot') ? 'ros' : (import.meta.env.VITE_ROBOT_MODE ?? 'sim');
   const [launching, launchDone] = useOncePerSession(LAUNCH_KEY);
@@ -206,15 +207,12 @@ export function ControlRoom({ demo }: { demo: boolean }) {
             </button>
           )}
           {demo ? (
-            <Link to="/login" className="font-hand text-xl text-ink-soft hover:text-ink">
-              team login
+            <Link to={team ? '/control' : '/login'} className="font-hand text-xl text-ink-soft hover:text-ink">
+              {team ? 'control room' : 'team login'}
             </Link>
           ) : (
             <button
-              onClick={() => {
-                navigate('/');
-                void logOut();
-              }}
+              onClick={logOut}
               className="font-hand text-xl text-ink-soft hover:text-ink"
             >
               log out

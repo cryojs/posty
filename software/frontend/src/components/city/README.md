@@ -1,8 +1,10 @@
 # Paper city
 
-A living paper model of Paris around a crossroads, on an evening sky. Buildings are folded from coloured card: Haussmann blocks in honey stone with zinc-blue mansard roofs and terracotta chimneys, plus pastel gables and shops with café awnings in the airmail colours. The Eiffel Tower, folded from kraft card with a tricolore on top, stands on the skyline. There are zebra crossings, traffic lights, street lamps with pools of light, market stalls, green paper trees, and coloured paper cars, buses, people and birds. Three Postys (red, blue and yellow) do their rounds on the pavement. It's the home page's background (`src/pages/Home.tsx`).
+A living, illustrated paper Paris around a crossroads under a light blue sky. Buildings are upright 2D facades with ink outlines, white die-cut edges, pastel walls, zinc-blue or terracotta roofs, dormer windows, balconies, and striped café awnings. Cars and buses are side-view cutouts, and the trees reuse the original Posty landscape illustrations. The Eiffel Tower, birds, pedestrians, and market stands are flat illustrations with matching die-cut edges. A small plaza keeps the tower visible to the left of the crossroads. The scene is the home page background (`src/pages/Home.tsx`).
 
-The model never shows an edge: paper ground runs to the horizon, the roads carry on, and rows of low Haussmann blocks (`Surroundings`, instanced) fade into haze that matches the sky dome (`SkyDome`) at the horizon. The camera is a low postcard view (`CAM_FOV`, `CAM_R`, `CAM_EL`), and the ring keeps clear of wherever it orbits on the current screen size.
+`cityCutouts.ts` draws the facades, vehicles, tower, birds, pedestrians, and market stalls, using the original landscape's `makeCutout` renderer for paper borders and shadows. Standees face the camera around their vertical axis; vehicle artwork flips so its nose points in its direction of travel on screen. The traffic simulation and collision footprints are independent of the artwork.
+
+The model never shows an edge: paper ground and roads continue to the horizon, and instanced illustrated facades form distant layers that fade into the daylight haze. The camera stays low enough to show the skyline and steps back on narrow screens; the foreground outside the city stays open so it does not obscure the crossroads.
 
 It's alive:
 - The traffic lights run a cycle: east–west green, amber, north–south green, amber, then a walk phase.
@@ -31,6 +33,8 @@ import { PaperCityScene } from '../components/city/PaperCity';
 
 - `PaperCity.tsx`: the scene (ground, buildings, street furniture, vehicles, people, Posty Bot, birds, camera).
 - `traffic.ts`: the rules, with no React or three: the signal cycle, vehicles (`stepVehicles`), walkers (`stepWalkers`) and the coming-and-going crowd (`makeCrowd`, `stepCrowd`). Tested in `traffic.test.ts`, including a five-minute run of six random cities that checks no vehicle ever touches a person, vehicles never overlap or share the crossroads with cross traffic, traffic never gridlocks, and the crowd stays at 5 to 7. An occasional brush of shoulders at a busy corner is allowed.
-- `cityTextures.ts`: canvas-drawn paper: building faces (colour + emissive maps for lit windows), road, bus sides, lamp glow.
+- `cityCutouts.ts`: illustrated building and vehicle silhouettes, windows, balconies, and shopfronts.
+- `cityTextures.ts`: paper grain, road texture, and lamp glow.
+- `../home/cutouts.ts`: shared die-cut paper renderer and tree illustrations.
 
 To change the skyline, edit `cityPlan()` in `PaperCity.tsx`. Hand-placed buildings near the crossroads come first, then a filler ring further out. The corner nearest the camera is kept low so it doesn't hide the crossroads.

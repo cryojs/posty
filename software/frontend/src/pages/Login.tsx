@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { devBypass, logIn, supabase, useAuth } from '../auth';
+import { logIn, useAuth } from '../auth';
 import { BRAND } from '../brand';
 import { Logo, RobotDoodle } from '../components/doodles';
 
@@ -9,19 +9,15 @@ export function Login() {
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/control';
   const auth = useAuth();
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   // already logged in (saved session): skip the form
-  if (supabase && auth.status === 'in') return <Navigate to={from} replace />;
+  if (auth.status === 'in') return <Navigate to={from} replace />;
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    const message = await logIn(email, password);
-    setBusy(false);
+    const message = logIn(password);
     if (message) {
       setError(message);
       return;
@@ -44,22 +40,6 @@ export function Login() {
             </p>
           </div>
           <label className="block">
-            <span className="font-mono text-xs font-bold uppercase tracking-widest text-ink-soft">email</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setError(null);
-              }}
-              className="mt-1 w-full border-0 border-b-2 border-dashed border-ink bg-transparent px-1 py-1 font-hand text-2xl outline-none focus:border-solid focus:border-mail-red"
-              placeholder="so we know who's driving"
-              autoComplete="username"
-              required={!devBypass}
-              autoFocus
-            />
-          </label>
-          <label className="block">
             <span className="font-mono text-xs font-bold uppercase tracking-widest text-ink-soft">password</span>
             <input
               type="password"
@@ -71,15 +51,16 @@ export function Login() {
               aria-invalid={error !== null}
               className="mt-1 w-full border-0 border-b-2 border-dashed border-ink bg-transparent px-1 py-1 font-mono text-xl outline-none focus:border-solid focus:border-mail-red"
               autoComplete="current-password"
-              required={!devBypass}
+              required
+              autoFocus
+              aria-describedby={error ? 'login-error' : undefined}
             />
-            {error && <span className="mt-1 block font-hand text-lg text-mail-red">{error}</span>}
+            {error && <span id="login-error" role="alert" className="mt-1 block font-hand text-lg text-mail-red">{error}</span>}
           </label>
-          <button className="btn-stamp w-full justify-center py-2.5 disabled:opacity-60" disabled={busy}>
-            {busy ? 'checking…' : 'let me in'}
+          <button className="btn-stamp w-full justify-center py-2.5">
+            let me in
           </button>
           <p className="text-center font-hand text-lg leading-snug text-ink-faint">
-            {!supabase && !devBypass && <>(login isn’t set up on this site yet.) </>}
             <Link to="/demo" className="text-mail-blue underline decoration-wavy underline-offset-4">
               just want to look? try the demo
             </Link>

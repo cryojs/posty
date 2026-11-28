@@ -16,7 +16,7 @@ interface ViewXf {
 }
 
 const HIT_PX = 14; // how close (px) a click/hover must be to grab a destination
-const FONT = '600 13px "Bricolage Grotesque", ui-sans-serif, sans-serif';
+const FONT = '600 13px "Bricolage Grotesque Variable", ui-sans-serif, sans-serif';
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
