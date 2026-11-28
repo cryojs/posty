@@ -4,7 +4,10 @@
 #   web app / RViz goal ─► bt_navigator ─► planner_server  (route on the global costmap)
 #                                       └► controller_server (follow it, avoid what the lidar sees)
 #                                            │ cmd_vel_nav
-#                                       velocity_smoother (accel limits) ─► cmd_vel ─► esp32_bridge ─► ESP32
+#                                       velocity_smoother (accel limits) ─► cmd_vel_smoothed
+#                                       collision_monitor_nav (lidar check) ─► cmd_vel ─► esp32_bridge ─► ESP32
+#
+# The collision monitor's settings are in collision_monitor.yaml.
 #
 # Robot shape: from hardware/models/motor-mount/parameters.json the deck is
 # 450 x 350 mm and the wheels stick out to 262 mm either side of the centre line.
@@ -201,4 +204,4 @@ lifecycle_manager_navigation:
   ros__parameters:
     autostart: true
     node_names: ["controller_server", "smoother_server", "planner_server",
-                 "behavior_server", "velocity_smoother", "bt_navigator"]
+                 "behavior_server", "velocity_smoother", "collision_monitor_nav", "bt_navigator"]
