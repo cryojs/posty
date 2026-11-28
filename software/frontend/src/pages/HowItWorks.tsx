@@ -69,7 +69,7 @@ const ZONES: Zone[] = [
       { name: 'Planner', does: 'route to the goal', icon: 'route', status: 'in progress' },
       { name: 'Controller', does: 'drives + dodges', icon: 'wheel', status: 'planned' },
       { name: 'Behavior tree', does: 'retries when stuck', icon: 'tree', status: 'planned' },
-      { name: 'Camera stream', does: 'video to the browser', icon: 'camera', status: 'planned' },
+      { name: 'Camera stream', does: 'video to the browser', icon: 'camera', status: 'built' },
     ],
   },
   {
@@ -101,6 +101,7 @@ const MESSAGES: Array<{ what: string; ros: string; from: string; to: string }> =
   { what: 'go here / stop', ros: 'navigate_to_pose', from: 'web app', to: 'robot' },
   { what: 'battery', ros: '/battery_state', from: 'robot', to: 'web app' },
   { what: 'camera', ros: 'MJPEG stream', from: 'robot', to: 'web app' },
+  { what: 'speed + turning', ros: '/web/velocity', from: 'robot', to: 'web app' },
 ];
 
 const STEPS: Array<{ title: string; art: ReactNode; bg: string }> = [
