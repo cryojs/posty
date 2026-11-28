@@ -34,6 +34,7 @@ SUBSCRIPTIONS = {'/web/pose': 'std_msgs/msg/String', '/web/alignment': 'std_msgs
                  '/drive/state': 'std_msgs/msg/String', CONTEXT_TOPIC: 'std_msgs/msg/String'}
 VOICE_TOPIC, PRESENCE_TOPIC, STRING = '/web/voice', '/web/voiceos', 'std_msgs/msg/String'
 PRESENCE_EVERY_S = 3.0
+MOTORS_RECHECK_S = 0.6  # how long to wait for a fresher /drive/state before saying the motors are off
 CRUISE_M_S = 0.4  # roughly Nav2's cruising speed (config/nav2.yaml), for "about 2 min"
 SUCCEEDED, CANCELED = 4, 5  # action_msgs/GoalStatus
 
@@ -140,6 +141,11 @@ class Posty:
 
     def _check_motors(self):
         if not self._motors().get('armed'):
+            # we stay connected, so this may be from before someone pressed "turn on" a moment ago:
+            # give the drive a moment to say otherwise before refusing
+            fresh = self.ros.wait_for_newer('/drive/state', time.time(), MOTORS_RECHECK_S)
+            if (json_topic(fresh) or {}).get('armed'):
+                return
             raise RuntimeError("Posty's motors are off. Someone has to turn them on in the control "
                                'room first, then ask again.')
 
