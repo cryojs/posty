@@ -66,7 +66,7 @@ export function EventLog({ title }: { title?: ReactNode }) {
   const shown = filter === 'all' ? logs : logs.filter(filter === 'trips' ? isTrip : isIssue);
 
   return (
-    <section className="flex min-h-0 flex-1 !shrink flex-col">
+    <section className="flex flex-1 !shrink flex-col">
       <div className="flex items-center justify-between gap-2">
         {title ?? <h3 className="font-hand text-2xl leading-none text-ink">logbook</h3>}
         <div className="flex items-center gap-2">
