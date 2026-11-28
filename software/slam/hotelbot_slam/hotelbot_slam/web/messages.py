@@ -9,6 +9,10 @@ infinities removed (JSON has no Infinity, and rosbridge would send it raw).
                     "range_max", "ranges": [m or null]}       lidar pose + ranges, 5 Hz
     web/alignment  {"scale", "theta_rad", "tx_m", "ty_m", "aligned"}
                    floor plan -> map transform (latched), from align_maps
+    web/velocity   {"valid", "reason", "linear_mps", "angular_radps", "left_mps",
+                    "right_mps", "distance_m", "window_s", "stamp"}
+                   smoothed wheel-odometry velocity, 10 Hz, from esp32_bridge
+                   (docs/velocity.md has the field meanings for the web app)
 """
 
 import json
@@ -31,6 +35,18 @@ def scan_json(x, y, theta, angle_min, angle_increment, range_max, ranges):
     return json.dumps({'x': round(x, 3), 'y': round(y, 3), 'theta': round(theta, 4),
                        'angle_min': angle_min, 'angle_increment': angle_increment,
                        'range_max': range_max, 'ranges': [clean(r) for r in ranges]},
+                      allow_nan=False)
+
+
+def velocity_json(snapshot, window_s, stamp):
+    """A VelocityEstimator.snapshot() for the web app. Rounded to what the encoders can resolve."""
+    def r(value, places):
+        value = round(value, places)
+        return 0.0 if value == 0 else value  # no "-0.0" on screen
+    return json.dumps({'valid': snapshot['valid'], 'reason': snapshot['reason'],
+                       'linear_mps': r(snapshot['linear_mps'], 3), 'angular_radps': r(snapshot['angular_radps'], 3),
+                       'left_mps': r(snapshot['left_mps'], 3), 'right_mps': r(snapshot['right_mps'], 3),
+                       'distance_m': r(snapshot['distance_m'], 2), 'window_s': window_s, 'stamp': stamp},
                       allow_nan=False)
 
 
