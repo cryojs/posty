@@ -15,7 +15,7 @@ import { SceneContents, isLargeMap } from './SceneContents';
 import { COLORS, toScene } from './coords';
 
 /** where the camera starts relative to the robot (meters): behind-left and up */
-const FOLLOW_OFFSET = new THREE.Vector3(-7, 9, 8);
+export const FOLLOW_OFFSET = new THREE.Vector3(-7, 9, 8);
 
 /** Navigation camera, Google-Maps style: tilt (radians off straight down), zoom, and how far ahead to look. */
 const NAV_TILT = 1.0;

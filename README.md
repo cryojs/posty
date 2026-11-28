@@ -1,4 +1,4 @@
-# TX26 Delivery Robot: Posty Bot
+# TX26 Delivery Robot: Posty
 
 A delivery robot you can talk to. Say "Posty, take this to room B" through [VoiceOS](https://www.voiceos.com) and Posty drives there, while the web control room shows what it heard and where it is going. Posty maps a building with lidar and drives parcels to named rooms, or goes where you steer it by remote control. This repo holds the whole project: the electronics and mechanics, the motor firmware, the robot's ROS 2 software and the web control room.
 

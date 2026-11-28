@@ -12,7 +12,7 @@ export function Rough({ id, scale = 1.6 }: { id: string; scale?: number }) {
   );
 }
 
-/** Side view of Posty Bot: a boxy little bot with a parcel and a mailbox flag. */
+/** Side view of Posty: a boxy little bot with a parcel and a mailbox flag. */
 export function RobotDoodle({
   className,
   rolling = false,
@@ -114,7 +114,7 @@ export function Squiggle({ className }: { className?: string }) {
 
 /** Round post-office cancellation mark with wavy lines. */
 export function Postmark({
-  top = 'POSTY BOT',
+  top = 'POSTY',
   bottom = 'OUT FOR DELIVERY',
   middle,
   className,
@@ -202,9 +202,6 @@ export function Logo({ className }: { className?: string }) {
     <span className={`inline-flex items-center gap-1.5 ${className ?? ''}`}>
       <RobotDoodle className="h-8 w-9 -scale-x-100" />
       <span className="font-hand text-3xl font-bold leading-none text-ink">posty</span>
-      <span className="mt-1 -rotate-6 rounded-sm bg-mail-red px-1 font-mono text-[10px] font-bold uppercase tracking-wider text-card">
-        bot
-      </span>
     </span>
   );
 }

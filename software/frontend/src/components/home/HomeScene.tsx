@@ -19,7 +19,7 @@ import {
  * Intro timeline (seconds since the scene's first frame)
  *   (before 0: fonts load, then every shader/texture is warmed up
  *    behind a loading card so the animation never stalls)
- *   0    → 0.6   Posty Bot hangs in the sky; the camera looks down past it
+ *   0    → 0.6   Posty hangs in the sky; the camera looks down past it
  *                at the pile of parcels on the plaza far below; it gulps
  *   0.6  → 1.6   lets go (pop), falls: stretch grows with speed, one lazy
  *                turn, flag up in the wind; the camera swoops down around
@@ -591,6 +591,33 @@ function Warmup({ onWarm }: { onWarm: () => void }) {
   return null;
 }
 
+/** How long the camera takes to pull up and away when you press Order. */
+export const LEAVE_TIME = 1.1;
+
+/**
+ * Order: the camera lets go of the orbit and pulls up and away, faster and faster,
+ * tipping down until it looks straight down at downtown, ready for the map to take over.
+ */
+function LeaveCamera({ leaving }: { leaving: boolean }) {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const from = useRef<{ pos: THREE.Vector3; t0: number } | null>(null);
+  const pos = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ clock }) => {
+    if (!leaving) return;
+    from.current ??= { pos: camera.position.clone(), t0: clock.elapsedTime };
+    const p = Math.min(1, (clock.elapsedTime - from.current.t0) / LEAVE_TIME);
+    const e = p * p; // accelerating, so it hands straight on to the map's zoom-out at the same speed
+    const f = from.current.pos;
+    const height = f.y * (70 / f.y) ** e;
+    // swing in over the plaza as it rises, so the view tips to straight down
+    const k = 1 - smooth(p * 1.1);
+    pos.set(f.x * k * (height / f.y) ** 0.3, height, f.z * k * (height / f.y) ** 0.3 + 0.001);
+    camera.position.copy(pos);
+    camera.lookAt(0, 0, 0);
+  });
+  return null;
+}
+
 function Timeline({ clock, started, onIntroDone }: { clock: Clock; started: boolean; onIntroDone: () => void }) {
   const fired = useRef(false);
   useFrame((_, dt) => {
@@ -604,7 +631,7 @@ function Timeline({ clock, started, onIntroDone }: { clock: Clock; started: bool
   return null;
 }
 
-export function HomeScene({ onIntroDone }: { onIntroDone: () => void }) {
+export function HomeScene({ onIntroDone, leaving = false }: { onIntroDone: () => void; leaving?: boolean }) {
   const skip = useMemo(reducedMotion, []);
   const clock = useMemo<Clock>(() => ({ t: skip ? 10 : 0 }), [skip]);
   const [introDone, setIntroDone] = useState(skip);
@@ -623,7 +650,7 @@ export function HomeScene({ onIntroDone }: { onIntroDone: () => void }) {
     <>
       <Canvas flat shadows dpr={[1, 2]} camera={{ position: skip ? [0, 2.0, 5.6] : [-2.3, DROP_HEIGHT + 3.5, 1], fov: 44 }}>
         <color attach="background" args={[COLORS.background]} />
-        <fog attach="fog" args={[COLORS.background, 16, 40]} />
+        <fog attach="fog" args={[COLORS.background, 16, leaving ? 400 : 40]} />
         <ambientLight intensity={1.15} />
         <directionalLight position={[-3, 8, 5]} intensity={1.4} castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0005}>
           <orthographicCamera attach="shadow-camera" args={[-6, 6, 6, -6, 0.1, 30]} />
@@ -650,17 +677,18 @@ export function HomeScene({ onIntroDone }: { onIntroDone: () => void }) {
             <ImpactLines clock={clock} />
             <DustPuffs clock={clock} />
             <IntroCamera clock={clock} skip={skip} />
+            <LeaveCamera leaving={leaving} />
             <PaperWorld />
             <ContactShadows position={[0, 0.003, 0]} opacity={0.25} blur={2.5} scale={12} far={2} color={COLORS.ink} />
           </>
         )}
 
         <OrbitControls
-          enabled={introDone}
+          enabled={introDone && !leaving}
           target={[0, 0.7, 0]}
           enableZoom={false}
           enablePan={false}
-          autoRotate={introDone}
+          autoRotate={introDone && !leaving}
           autoRotateSpeed={0.5}
           minPolarAngle={0.9}
           maxPolarAngle={1.38}
