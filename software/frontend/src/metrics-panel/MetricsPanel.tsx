@@ -1,7 +1,6 @@
 import { fmtDuration } from '../components/dashboard/format';
 import { useRobot } from '../robot/store';
-import { fmtDistance, robotToDevice } from './geo';
-import { useDeviceLocation } from './useDeviceLocation';
+import { useDistanceToYou } from './useDistanceToYou';
 
 /**
  * PLACEHOLDER: nothing on the robot measures the battery yet, so the panel shows a
@@ -36,20 +35,10 @@ export function MetricsPanel({ className = '', layout = 'row' }: { className?: s
   const s = useRobot((st) => st.snapshot);
   // the demo can run the simulator fast; ETAs come in sim seconds
   const speedUp = useRobot((st) => (st.demo ? st.simSpeed : 1));
-  const device = useDeviceLocation();
+  const distance = useDistanceToYou();
 
   const enRoute = s?.status === 'navigating' || s?.status === 'blocked';
   const eta = s && enRoute && s.eta != null ? fmtDuration(s.eta / speedUp) : null;
-
-  let distance: { value: string; unit: string } | null = null;
-  let distanceNote: string;
-  if (device.kind === 'found' && s) {
-    distance = fmtDistance(robotToDevice(s.pose, device.at));
-    distanceNote = `your location ±${Math.round(device.accuracy)} m`;
-  } else {
-    distanceNote =
-      device.kind === 'locating' ? 'finding you…' : device.kind === 'denied' ? 'location blocked' : 'location not available';
-  }
 
   return (
     <section
@@ -63,7 +52,7 @@ export function MetricsPanel({ className = '', layout = 'row' }: { className?: s
             : 'grid grid-cols-2 divide-ink/15 sm:grid-cols-4 sm:divide-x'
         }
       >
-        <Metric label="distance to you" value={distance?.value ?? null} unit={distance?.unit} note={distanceNote} />
+        <Metric label="distance to you" value={distance.value} unit={distance.unit} note={distance.note} />
         <Metric label="eta" value={eta} note={enRoute ? undefined : 'not on a delivery'} />
         <Metric label="velocity" value={s ? s.speed.toFixed(2) : null} unit="m/s" />
         <Metric label="battery" value={String(BATTERY_PERCENT)} unit="%" />

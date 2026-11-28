@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { setLoggedIn } from '../auth';
 import { BRAND } from '../brand';
 import { Launch } from '../components/Launch';
 import { Logo } from '../components/doodles';
-import { ActivityPanel } from '../components/dashboard/ActivityPanel';
+import { EventLog } from '../components/dashboard/EventLog';
 import { CameraFeed } from '../components/dashboard/CameraFeed';
 import { DemoTools } from '../components/dashboard/DemoTools';
 import { DrivePanel } from '../components/dashboard/DrivePanel';
@@ -12,7 +12,8 @@ import { Landmarks } from '../components/dashboard/Landmarks';
 import { MissionControls } from '../components/dashboard/MissionControls';
 import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
-import { PointerHint, VoiceBanner } from '../components/dashboard/Voice';
+import { PointerHint, VoiceBanner, VoicePanel } from '../components/dashboard/Voice';
+import { PlanLanding } from '../components/locate/PlanLanding';
 import { MapScene } from '../components/map/MapScene';
 import { type Panel, rosbridgeUrl, useRobot } from '../robot/store';
 import planPoster from '../assets/eng_lg_plan.png';
@@ -142,6 +143,10 @@ export function ControlRoom({ demo }: { demo: boolean }) {
   const mode = demo ? 'sim' : new URLSearchParams(location.search).has('robot') ? 'ros' : (import.meta.env.VITE_ROBOT_MODE ?? 'sim');
   const [launching, launchDone] = useOncePerSession(LAUNCH_KEY);
   const [showPlan, setShowPlan] = useState(false);
+  // arriving from the home page's Order button: finish its globe zoom on the floor plan
+  const routeLocation = useLocation();
+  const [order, setOrder] = useState(() => (routeLocation.state as { order?: { inStart: number } } | null)?.order);
+  const mapPanel = useRef<HTMLDivElement>(null);
 
   useEffect(() => attach(mode, { demo }), [attach, mode, demo]);
   useShortcuts();
@@ -151,7 +156,20 @@ export function ControlRoom({ demo }: { demo: boolean }) {
 
   return (
     <div className="flex h-dvh flex-col">
-      {launching && (
+      {order && (
+        <PlanLanding
+          inStart={order.inStart}
+          plan={plan}
+          target={mapPanel}
+          onDone={() => {
+            setOrder(undefined);
+            launchDone();
+            // so a reload doesn't replay it
+            navigate(routeLocation, { replace: true, state: null });
+          }}
+        />
+      )}
+      {launching && !order && (
         <Launch
           ready={connected || !!error}
           waitingText={`calling ${BRAND.name.toLowerCase()}…`}
@@ -228,7 +246,7 @@ export function ControlRoom({ demo }: { demo: boolean }) {
 
       {plan && (
         <main data-floor={floor} className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <div className="relative h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
+          <div ref={mapPanel} className="relative h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
             <MapScene plan={plan} />
             <VoiceBanner />
             <PointerHint />
@@ -236,13 +254,14 @@ export function ControlRoom({ demo }: { demo: boolean }) {
           <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-ink/80 bg-paper-2/50 p-4 lg:w-[380px] lg:border-l-2 [&>*]:shrink-0">
             <CameraFeed plan={plan} streamUrl={client?.isSimulated ? undefined : cameraUrl()} />
             <StatsPanel />
+            <VoicePanel title={<h3 className="font-hand text-2xl leading-none text-ink">voice</h3>} />
             <MotorsCard />
-            <PanelTabs />
             {panel === 'drive' ? <DrivePanel /> : <MissionControls building={client!.getBuilding()} />}
             <Landmarks />
             <DemoTools />
-            <ActivityPanel />
+            <EventLog />
             <Shortcuts />
+            <PanelTabs />
           </aside>
         </main>
       )}

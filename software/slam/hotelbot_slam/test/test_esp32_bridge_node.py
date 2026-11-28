@@ -95,9 +95,10 @@ def call(node, client):
 
 def test_arm_drive_and_odometry(esp32, ros):
     bridge = start_bridge(esp32.port)
-    odom, states = [], []
+    odom, states, velocity = [], [], []
     ros.create_subscription(Odometry, 'odom', odom.append, 50)
     ros.create_subscription(String, 'drive/state', lambda m: states.append(json.loads(m.data)), 10)
+    ros.create_subscription(String, 'web/velocity', lambda m: velocity.append(json.loads(m.data)), 10)
     teleop = ros.create_publisher(Twist, 'cmd_vel_teleop', 10)
     try:
         spin_for(ros, 3.0)
@@ -112,6 +113,9 @@ def test_arm_drive_and_odometry(esp32, ros):
         spin_for(ros, 2.0, every=lambda: teleop.publish(forward))
         assert odom and odom[-1].pose.pose.position.x > 0.2
         assert states[-1]['source'] == 'teleop'
+        assert velocity and velocity[-1]['valid'], velocity[-1:] or 'no /web/velocity'
+        assert 0.1 < velocity[-1]['linear_mps'] <= 0.25
+        assert velocity[-1]['distance_m'] > 0.2
 
         assert call(ros, ros.create_client(Trigger, 'drive/stop')).success
         spin_for(ros, 0.5, every=lambda: teleop.publish(forward))

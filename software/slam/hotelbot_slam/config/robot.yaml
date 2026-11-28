@@ -29,6 +29,7 @@ esp32_bridge:
     left_encoder_sign: 1
     right_encoder_sign: 1
     max_plausible_wheel_rps: 4.0   # count jumps above this restart the baseline
+    velocity_window_s: 0.4         # /web/velocity averages this much odometry: longer is steadier, shorter reacts faster
 
     max_linear_mps: 0.5
     max_angular_radps: 1.5

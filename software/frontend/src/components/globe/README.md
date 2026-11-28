@@ -1,6 +1,6 @@
 # Paper earth
 
-A 3D origami-style earth for the landing page: folded paper facets, blue sea, green and cream land, white ice, tissue-paper clouds and a blue rim glow. It spins west to east in an ambient sky: a slowly churning nebula, three layers of twinkling stars that drift at different speeds and shift with the mouse (parallax), shooting stars every few seconds, and Posty Bot floating across on a random path, sometimes close in front of the globe and sometimes small and far behind it.
+A 3D origami-style earth for the landing page: folded paper facets, blue sea, green and cream land, white ice, tissue-paper clouds and a blue rim glow. It spins west to east in an ambient sky: a slowly churning nebula, three layers of twinkling stars that drift at different speeds and shift with the mouse (parallax), shooting stars every few seconds, and Posty floating across on a random path, sometimes close in front of the globe and sometimes small and far behind it.
 
 Visitors whose system asks for reduced motion get a still picture: no spin, drift, twinkle, shooting stars or robot.
 
@@ -29,7 +29,7 @@ import { PaperEarthScene } from '../components/globe/PaperEarth';
 | `tilt` | `0.12` | Sideways tilt of the spin axis. |
 | `clouds`, `atmosphere`, `stars` | `true` | Turn the layers off. |
 | `ambient` | `true` | Nebula haze and shooting stars. |
-| `robot` | `true` | Posty Bot floating by now and then. |
+| `robot` | `true` | Posty floating by now and then. |
 | `detail` | `18` | Facet density; lower it for slow phones. |
 
 Building your own R3F scene instead? Use `<PaperEarth />` (radius 1, centred on the origin) with `<EarthLights />`. The sky pieces in `Space.tsx` (`Nebula`, `TwinklingStars`, `ShootingStars`, `FloatingRobot`) expect the orthographic, 1-unit-per-pixel camera `PaperEarthScene` uses. `SPACE_BACKGROUND` is the CSS background, and `globePlacement()` gives the peek/full size and position in pixels for an orthographic camera.
