@@ -128,6 +128,23 @@ export interface RobotSnapshot {
   obstacles: Obstacle[];
   /** the real robot's motors; null for the simulator, which has none to arm */
   motors: MotorState | null;
+  /** the lidar collision check is slowing or stopping the robot right now; null when it isn't */
+  safety: SafetyState | null;
+}
+
+/**
+ * Why the collision check (Nav2's Collision Monitor on the robot, a wall/box
+ * check in the simulator) is holding the robot back, for people.
+ */
+export interface SafetyState {
+  /** 'stop' freezes the robot, 'slow' only limits its speed */
+  action: 'stop' | 'slow';
+  /** e.g. "stopped: something too close" */
+  reason: string;
+  /** something in the way, or the lidar itself has gone quiet */
+  cause: 'obstacle' | 'lidar';
+  /** the collision zone that acted (Nav2 polygon name), when known */
+  zone?: string;
 }
 
 /**

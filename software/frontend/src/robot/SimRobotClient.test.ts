@@ -219,6 +219,17 @@ describe('SimRobotClient: multiple floors', () => {
       expect(grid.data[cell.row * grid.width + cell.col]).toBe(0);
     });
 
+    it('says why it stopped at a wall, once, and clears when the driving stops', () => {
+      const sim = makeSim();
+      const logs: string[] = [];
+      sim.onLog((e) => logs.push(e.message));
+      hold(sim, 5, 0, 60);
+      expect(sim.getSnapshot().safety).toMatchObject({ action: 'stop', reason: 'stopped: something too close' });
+      expect(logs.filter((l) => l === 'stopped: something too close')).toHaveLength(1);
+      hold(sim, 0, 0, 0.1);
+      expect(sim.getSnapshot().safety).toBeNull();
+    });
+
     it('takes over from a delivery', async () => {
       const sim = makeSim();
       await sim.sendGoal({ position: lab.position, label: 'Lab' });
