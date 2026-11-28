@@ -58,6 +58,12 @@ export interface RobotClient {
   addLandmark?(name: string): string | null;
   /** Real robot only: forget a saved spot (its destination id). */
   removeLandmark?(id: string): void;
+  /**
+   * A point in the UI's coordinates -> the floor plan's own coordinates (the frame the
+   * building is placed in the real world with). Null when the robot's map hasn't been
+   * placed on the floor plan. Missing means the UI already works in floor-plan coordinates.
+   */
+  toFloorPlan?(p: Point2D): Point2D | null;
   /** Tell localization where the robot is (like RViz's 2D Pose Estimate). */
   setPose?(pose: Pose2D): void;
 

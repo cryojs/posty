@@ -244,6 +244,20 @@ describe('RosbridgeRobotClient', () => {
     expect(goal.args.pose.pose.position).toMatchObject({ x: 1, y: 2 }); // no alignment applied
   });
 
+  it('maps positions back onto the floor plan, for distance to you', async () => {
+    const { client, socket } = await connected();
+    // before the SLAM map arrives the UI is already in floor-plan coordinates
+    expect(client.toFloorPlan({ x: 3, y: 4 })).toEqual({ x: 3, y: 4 });
+    socket.topic('/map', { info: { width: 2, height: 2, resolution: 0.5, origin: { position: { x: 0, y: 0 } } }, data: [0, 0, 0, 0] });
+    // the robot's own map, not placed on the floor plan: unknown
+    expect(client.toFloorPlan({ x: 3, y: 4 })).toBeNull();
+    const a = { scale: 2, theta_rad: Math.PI / 2, tx_m: 5, ty_m: -1, aligned: true };
+    socket.json('/web/alignment', a);
+    const back = client.toFloorPlan(planToMap(a, { x: 3, y: 4 }))!;
+    expect(back.x).toBeCloseTo(3, 9);
+    expect(back.y).toBeCloseTo(4, 9);
+  });
+
   it('knows when VoiceOS is connected (/web/voiceos)', async () => {
     const { client, socket } = await connected();
     const seen: boolean[] = [];
