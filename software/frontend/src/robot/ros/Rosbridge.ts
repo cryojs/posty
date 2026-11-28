@@ -25,6 +25,13 @@ interface Subscription {
   listeners: Set<(msg: Json) => void>;
 }
 
+interface FragmentedMessage {
+  parts: Array<string | undefined>;
+  received: number;
+  size: number;
+  expiresAt: number;
+}
+
 export interface ActionHandlers {
   onFeedback?(feedback: Json): void;
   /** status is the action_msgs/GoalStatus code: 4 succeeded, 5 canceled, 6 aborted */
@@ -36,6 +43,10 @@ export const GOAL_STATUS = { SUCCEEDED: 4, CANCELED: 5, ABORTED: 6 } as const;
 const OPEN = 1;
 const RECONNECT_MIN_MS = 500;
 const RECONNECT_MAX_MS = 5000;
+const MAX_FRAGMENT_GROUPS = 8;
+const MAX_FRAGMENT_COUNT = 128;
+const MAX_MESSAGE_SIZE = 16 * 1024 * 1024;
+const FRAGMENT_TIMEOUT_MS = 30_000;
 
 /** rosbridge sends Python's json, which can contain bare NaN / Infinity. */
 export function parseRosJson(text: string): Json | null {
@@ -56,6 +67,7 @@ export class Rosbridge {
   private advertised = new Map<string, string>();
   private pending = new Map<string, { resolve(v: Json): void; reject(e: Error): void }>();
   private actions = new Map<string, ActionHandlers>();
+  private fragments = new Map<string, FragmentedMessage>();
   private statusListeners = new Set<(connected: boolean) => void>();
   private nextId = 0;
   private retryMs = RECONNECT_MIN_MS;
@@ -88,6 +100,7 @@ export class Rosbridge {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.socket?.close();
     this.socket = null;
+    this.fragments.clear();
   }
 
   onStatus(listener: (connected: boolean) => void): () => void {
@@ -121,6 +134,7 @@ export class Rosbridge {
       const was = this.connected;
       this.connected = false;
       this.socket = null;
+      this.fragments.clear();
       for (const p of this.pending.values()) p.reject(new Error('lost the connection to the robot'));
       this.pending.clear();
       for (const a of this.actions.values()) a.onResult(GOAL_STATUS.ABORTED, { error: 'connection lost' });
@@ -147,7 +161,8 @@ export class Rosbridge {
   }
 
   private receive(text: string) {
-    const m = parseRosJson(text);
+    let m = parseRosJson(text);
+    if (m?.op === 'fragment') m = this.receiveFragment(m);
     if (!m) return;
     switch (m.op) {
       case 'publish': {
@@ -176,6 +191,37 @@ export class Rosbridge {
         break;
       }
     }
+  }
+
+  private receiveFragment(message: Json): Json | null {
+    const { id, num, total, data } = message;
+    if (typeof id !== 'string' || typeof data !== 'string' || typeof num !== 'number' || typeof total !== 'number') return null;
+    if (!Number.isInteger(total) || total < 1 || total > MAX_FRAGMENT_COUNT ||
+        !Number.isInteger(num) || num < 0 || num >= total) return null;
+
+    const now = Date.now();
+    for (const [key, pending] of this.fragments) {
+      if (pending.expiresAt <= now) this.fragments.delete(key);
+    }
+
+    let group = this.fragments.get(id);
+    if (!group) {
+      if (this.fragments.size >= MAX_FRAGMENT_GROUPS) return null;
+      group = { parts: new Array(total), received: 0, size: 0, expiresAt: now + FRAGMENT_TIMEOUT_MS };
+      this.fragments.set(id, group);
+    }
+    if (group.parts.length !== total || group.parts[num] !== undefined) return null;
+    group.size += data.length;
+    if (group.size > MAX_MESSAGE_SIZE) {
+      this.fragments.delete(id);
+      return null;
+    }
+    group.parts[num] = data;
+    group.received += 1;
+    if (group.received < total) return null;
+
+    this.fragments.delete(id);
+    return parseRosJson(group.parts.join(''));
   }
 
   subscribe(topic: string, type: string, listener: (msg: Json) => void, throttleMs = 0): () => void {
