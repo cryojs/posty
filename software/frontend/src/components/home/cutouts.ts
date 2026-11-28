@@ -208,6 +208,102 @@ export function house(variant: number, wall: string, roof: string, seed: number)
   }
 }
 
+/** Downtown: paper office towers and condos with window grids. */
+export function tower(variant: number, wall: string, trim: string, seed: number): Cutout {
+  jitterSeed = seed * 113 + 7;
+  const lit = (k: number) => seeded(seed * 11 + k) > 0.6;
+  /** a grid of little windows */
+  const grid = (g: CanvasRenderingContext2D, x: number, y: number, cols: number, rows: number, w: number, h: number, gx: number, gy: number) => {
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) {
+        const p = rect(x + c * (w + gx), y + r * (h + gy), w, h);
+        g.fillStyle = lit(r * cols + c) ? '#ffe36e' : '#c9d6e8';
+        g.fill(p);
+        g.lineWidth = 2.5;
+        g.strokeStyle = INK;
+        g.stroke(p);
+      }
+  };
+  switch (variant % 5) {
+    case 0: // slim glass tower with a stepped top and an antenna
+      return makeCutout(200, 640, (g) => {
+        g.lineWidth = 4;
+        g.strokeStyle = INK;
+        g.beginPath();
+        g.moveTo(100, 4);
+        g.lineTo(100, 60);
+        g.stroke();
+        paint(g, rect(62, 56, 76, 40), trim);
+        paint(g, rect(36, 92, 128, 40), trim);
+        paint(g, rect(16, 128, 168, 510), wall);
+        grid(g, 32, 148, 5, 15, 20, 22, 7, 10);
+        paint(g, rect(72, 586, 56, 52), trim);
+      });
+    case 1: // wide office block with a flat roof and a water tank
+      return makeCutout(320, 470, (g) => {
+        paint(g, rect(214, 18, 50, 46), '#b7553f');
+        paint(g, poly([[206, 18], [239, 2], [272, 18]]), '#b7553f');
+        paint(g, rect(10, 60, 300, 24), trim);
+        paint(g, rect(22, 80, 276, 388), wall);
+        grid(g, 40, 100, 7, 10, 26, 22, 12, 12);
+        paint(g, rect(110, 410, 100, 58), trim);
+      });
+    case 2: // condo with balconies
+      return makeCutout(210, 560, (g) => {
+        paint(g, rect(20, 30, 170, 528), wall);
+        paint(g, rect(8, 16, 194, 20), trim);
+        for (let r = 0; r < 11; r++) {
+          grid(g, 36, 52 + r * 44, 3, 1, 34, 24, 18, 0);
+          paint(g, rect(24, 78 + r * 44, 162, 8), trim, 3);
+        }
+      });
+    case 3: // old stone building with a clock
+      return makeCutout(260, 400, (g) => {
+        paint(g, poly([[30, 110], [130, 20], [230, 110]]), trim);
+        paint(g, circle(130, 76, 22), '#fbf7ee', 3.5);
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(130, 76);
+        g.lineTo(130, 62);
+        g.moveTo(130, 76);
+        g.lineTo(140, 80);
+        g.stroke();
+        paint(g, rect(22, 106, 216, 292), wall);
+        for (let c = 0; c < 4; c++) paint(g, rect(38 + c * 52, 126, 28, 250), '#fbf7ee', 3);
+        grid(g, 42, 140, 4, 4, 20, 34, 32, 22);
+      });
+    default: // tall tower with a glowing crown
+      return makeCutout(180, 720, (g) => {
+        paint(g, poly([[90, 6], [150, 80], [30, 80]]), trim);
+        paint(g, rect(20, 78, 140, 640), wall);
+        grid(g, 34, 100, 4, 20, 22, 20, 8, 10);
+        paint(g, rect(60, 660, 60, 58), trim);
+      });
+  }
+}
+
+/** The tall needle on the skyline, a nod to downtown Toronto. */
+export function needleTower(): Cutout {
+  jitterSeed = 4242;
+  return makeCutout(140, 900, (g) => {
+    g.lineWidth = 4;
+    g.strokeStyle = INK;
+    g.beginPath();
+    g.moveTo(70, 6);
+    g.lineTo(70, 120);
+    g.stroke();
+    paint(g, poly([[60, 120], [80, 120], [84, 300], [56, 300]]), '#e6e1d4');
+    paint(g, poly([[30, 300], [110, 300], [118, 340], [22, 340]]), '#d64534');
+    paint(g, rect(34, 338, 72, 18), '#c9d6e8', 3.5);
+    paint(g, poly([[56, 356], [84, 356], [104, 896], [36, 896]]), '#e6e1d4');
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(70, 370);
+    g.lineTo(70, 890);
+    g.stroke();
+  });
+}
+
 export function tree(variant: number, seed: number): Cutout {
   jitterSeed = seed * 31 + 5;
   const greens = ['#8db47a', '#6f9f63', '#a3c28a'];

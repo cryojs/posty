@@ -7,6 +7,7 @@ counts and drives the wheels from velocity commands.
          cmd_vel_teleop   geometry_msgs/Twist   remote control from the web app; wins while fresh
     out  odom             nav_msgs/Odometry     and the odom -> base_link transform
          drive/state      std_msgs/String       JSON: connected, armed, faults, problem, source...
+         web/velocity     std_msgs/String       JSON: smoothed velocity for the web app, 10 Hz (docs/velocity.md)
     srv  drive/arm        std_srvs/Trigger      a person enables the motors
          drive/stop       std_srvs/Trigger      stop and disarm
 
@@ -32,6 +33,8 @@ from std_srvs.srv import Trigger
 from tf2_ros import TransformBroadcaster
 
 from ..odometry.encoder_odometry import DriveGeometry, EncoderOdometry
+from ..odometry.velocity import VelocityEstimator
+from ..web.messages import velocity_json
 from . import protocol_v1 as wire
 from .bridge import DriveBridge, DriveLimits
 
@@ -59,13 +62,16 @@ class Esp32Bridge(Node):
         self.port = p('serial_port', '/dev/ttyUSB0').value
         self.odom_frame = p('odom_frame', 'odom').value
         self.base_frame = p('base_frame', 'base_link').value
+        self.velocity_window_s = float(p('velocity_window_s', 0.4).value)
 
         self.serial = None
         self.bridge = DriveBridge(self.geometry, limits)
         self.odometry = EncoderOdometry(self.geometry)
+        self.velocity = VelocityEstimator(self.geometry.track_width_m, self.velocity_window_s)
         self.reported = None
 
         self.odom_pub = self.create_publisher(Odometry, 'odom', 10)
+        self.velocity_pub = self.create_publisher(String, 'web/velocity', 10)
         self.tf_pub = TransformBroadcaster(self)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.state_pub = self.create_publisher(String, 'drive/state', latched)
@@ -78,6 +84,7 @@ class Esp32Bridge(Node):
         self.create_timer(0.01, self.read_serial)
         self.create_timer(wire.STATE_PERIOD_S, self.tick)
         self.create_timer(1.0, self.connect)
+        self.create_timer(0.1, self.publish_velocity)
         self.connect()
 
     # --- serial port ------------------------------------------------------
@@ -104,6 +111,7 @@ class Esp32Bridge(Node):
         self.serial = None
         self.bridge.port_lost()
         self.odometry.rebaseline('The ESP32 USB link was lost.')
+        self.velocity.reset('The ESP32 USB link was lost.')
 
     def write(self, frames):
         import serial
@@ -130,6 +138,9 @@ class Esp32Bridge(Node):
             self.report(self.odometry.unavailable)
             if velocity is not None:
                 self.publish_odometry(*velocity)
+                self.velocity.add(time.monotonic(), *self.odometry.step)
+            elif self.odometry.unavailable is not None:
+                self.velocity.reset(self.odometry.unavailable)
 
     def report(self, reason):
         if reason != self.reported:
@@ -186,6 +197,12 @@ class Esp32Bridge(Node):
         odom.pose.covariance = covariance((0.0025, 0.0025, 1e6, 1e6, 1e6, 0.01))
         odom.twist.covariance = covariance((0.0225, 1e6, 1e6, 1e6, 1e6, 0.09))
         self.odom_pub.publish(odom)
+
+    def publish_velocity(self):
+        """Smoothed velocity for the web app, 10 times a second, valid or not (docs/velocity.md)."""
+        snapshot = self.velocity.snapshot(time.monotonic())
+        stamp = self.get_clock().now().nanoseconds / 1e9
+        self.velocity_pub.publish(String(data=velocity_json(snapshot, self.velocity_window_s, stamp)))
 
 
 def main():

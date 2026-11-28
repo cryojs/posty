@@ -209,6 +209,26 @@ describe('SimRobotClient: multiple floors', () => {
       expect(sim.getSnapshot().pose.theta - s.pose.theta).toBeCloseTo(1, 1);
     });
 
+    it('measures its velocity like the real robot, and reads zero once stopped', () => {
+      const sim = makeSim();
+      hold(sim, 0.3, 0, 0.5);
+      let v = sim.getSnapshot().velocity!;
+      expect(v.valid).toBe(true);
+      expect(v.linear).toBeCloseTo(0.3, 2);
+      expect(v.angular).toBeCloseTo(0, 5);
+      expect(v.left).toBeCloseTo(v.right, 5);
+      hold(sim, 0, 1, 0.5);
+      v = sim.getSnapshot().velocity!;
+      expect(v.linear).toBeCloseTo(0, 5);
+      expect(v.angular).toBeCloseTo(1, 2);
+      expect(v.right).toBeGreaterThan(0); // turning left: the right wheel rolls forward
+      expect(v.left).toBeLessThan(0);
+      hold(sim, 0, 0, 0.2);
+      v = sim.getSnapshot().velocity!;
+      expect(v.linear).toBe(0);
+      expect(v.angular).toBe(0);
+    });
+
     it('is speed limited and stops at walls', () => {
       const sim = makeSim();
       hold(sim, 5, 0, 60);
