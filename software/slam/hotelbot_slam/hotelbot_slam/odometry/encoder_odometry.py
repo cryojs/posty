@@ -56,6 +56,7 @@ class EncoderOdometry:
         self.pose = (0.0, 0.0, 0.0)
         self.previous = None
         self.unavailable = 'Waiting for a second encoder sample.'
+        self.step = None  # (dt s, d_left m, d_right m) of the last integrated sample, for velocity.py
 
     def rebaseline(self, reason):
         self.previous = None
@@ -87,4 +88,5 @@ class EncoderOdometry:
         x, y, yaw = integrate(self.pose, d_forward, d_theta)
         self.pose = (x, y, math.remainder(yaw, math.tau))
         self.unavailable = None
+        self.step = (dt, d_left, d_right)
         return d_forward / dt, d_theta / dt

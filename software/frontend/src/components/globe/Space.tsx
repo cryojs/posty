@@ -17,7 +17,7 @@ import { RobotModel } from '../map/RobotModel';
 
 /*
  * The ambient space around the paper earth: a drifting nebula, three layers of
- * twinkling stars with parallax, shooting stars, and Posty Bot floating by.
+ * twinkling stars with parallax, shooting stars, and Posty floating by.
  *
  * Everything here assumes the orthographic, 1-unit-per-pixel camera that
  * PaperEarthScene sets up (origin at the screen centre, y up). Depth order:
@@ -455,7 +455,7 @@ function planTrip(width: number, height: number): Trip {
   };
 }
 
-/** Posty Bot drifting across the sky on a random curve, tumbling slowly, with a little jet. */
+/** Posty drifting across the sky on a random curve, tumbling slowly, with a little jet. */
 export function FloatingRobot({ firstDelay = 1.5, minGap = 2, maxGap = 7 }: { firstDelay?: number; minGap?: number; maxGap?: number }) {
   const size = useThree((s) => s.size);
   const group = useRef<Group>(null);
