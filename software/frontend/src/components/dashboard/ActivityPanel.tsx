@@ -1,24 +1,22 @@
 import { useState } from 'react';
-import type { FloorPlan } from '../../robot/types';
-import { CameraFeed } from './CameraFeed';
+import { useRobot } from '../../robot/store';
 import { EventLog } from './EventLog';
 import { VoicePanel } from './Voice';
-import { useRobot } from '../../robot/store';
 
-type Tab = 'voice' | 'camera' | 'log';
+type Tab = 'voice' | 'log';
 
-const TAB_LABEL: Record<Tab, string> = { voice: 'voice', camera: 'camera', log: 'logbook' };
+const TAB_LABEL: Record<Tab, string> = { voice: 'voice', log: 'logbook' };
 
 /**
- * Voice commands, the robot's camera and the logbook share one spot at the bottom of the
- * sidebar. The public demo opens on voice (the hackathon's VoiceOS part), the live robot on its camera.
+ * Voice commands and the logbook share one spot at the bottom of the sidebar (the camera
+ * has its own place at the top). The public demo opens on voice, the hackathon's VoiceOS part.
  */
-export function ActivityPanel({ plan, cameraUrl }: { plan: FloorPlan; cameraUrl?: string }) {
+export function ActivityPanel() {
   const demo = useRobot((s) => s.demo);
-  const [tab, setTab] = useState<Tab>(demo ? 'voice' : 'camera');
+  const [tab, setTab] = useState<Tab>(demo ? 'voice' : 'log');
   const tabs = (
     <div className="flex items-baseline gap-3" role="tablist">
-      {(['voice', 'camera', 'log'] as const).map((t) => (
+      {(['voice', 'log'] as const).map((t) => (
         <button
           key={t}
           role="tab"
@@ -31,12 +29,5 @@ export function ActivityPanel({ plan, cameraUrl }: { plan: FloorPlan; cameraUrl?
       ))}
     </div>
   );
-  if (tab === 'log') return <EventLog title={tabs} />;
-  if (tab === 'voice') return <VoicePanel title={tabs} />;
-  return (
-    <section className="space-y-2">
-      {tabs}
-      <CameraFeed plan={plan} streamUrl={cameraUrl} />
-    </section>
-  );
+  return tab === 'voice' ? <VoicePanel title={tabs} /> : <EventLog title={tabs} />;
 }

@@ -8,20 +8,38 @@ import { LocateIcon, RedoIcon } from '../icons';
 import type { FloorPlan } from '../../robot/types';
 import { type Layers, useRobot } from '../../robot/store';
 import { BRAND } from '../../brand';
+import { Battery } from '../dashboard/Battery';
 import { DestinationLabelOverlay, DestinationLabelProjector, type LabelItem } from './DestinationLabels';
 import { Map2D } from './Map2D';
 import { SceneContents, isLargeMap } from './SceneContents';
 import { COLORS, toScene } from './coords';
 
-export type View = '3d' | '2d';
-
 /** where the camera starts relative to the robot (meters): behind-left and up */
 const FOLLOW_OFFSET = new THREE.Vector3(-7, 9, 8);
+
+/** Navigation camera, Google-Maps style: tilt (radians off straight down), zoom, and how far ahead to look. */
+const NAV_TILT = 1.0;
+const NAV_DISTANCE = 11;
+/** look-ahead as a fraction of camera distance, which puts the robot in the lower part of the screen */
+const NAV_LEAD = 0.3;
+
+/** signed shortest turn from b to a */
+function angleDiff(a: number, b: number): number {
+  const d = a - b;
+  return Math.atan2(Math.sin(d), Math.cos(d));
+}
 
 /**
  * 3D camera. While `follow` is on it slides along with the robot, keeping
  * whatever angle and zoom you've chosen. Left-drag pans (and stops following,
  * so you can go look anywhere), right-drag rotates, scroll zooms.
+ *
+ * While the robot is navigating, following works like turn-by-turn navigation:
+ * the camera swings round behind the robot so the view faces where it's heading,
+ * tilts toward the horizon, and looks a little ahead so the robot sits low on
+ * the screen with the road in front of it. Zoom and tilt stay yours to adjust;
+ * rotating the view yourself stops following, same as panning.
+ *
  * Fog backs off as you zoom out so the far end of the building stays visible.
  */
 function FollowCamera({ plan }: { plan: FloorPlan }) {
@@ -32,11 +50,31 @@ function FollowCamera({ plan }: { plan: FloorPlan }) {
   const delta = useRef(new THREE.Vector3());
   const fwd = useRef(new THREE.Vector3());
   const right = useRef(new THREE.Vector3());
-  /** where we last put the target; if it moves anywhere else, the user panned */
+  const offset = useRef(new THREE.Vector3());
+  const sph = useRef(new THREE.Spherical());
+  /** where we last put the target and heading; if they change any other way, the user moved the view */
   const expected = useRef(new THREE.Vector3());
+  const expectedAz = useRef(0);
+  /** true while our own controls.update() is running, so its change event isn't mistaken for the user */
+  const ours = useRef(false);
+  /** smoothed robot position the camera hangs off, and the current look-ahead (meters) */
+  const anchor = useRef(new THREE.Vector3());
+  const lead = useRef(0);
+  /** heading-up navigation mode was on last frame */
+  const navLock = useRef(false);
+  /** easing tilt and zoom into the navigation view; ends once there, so you can change them after */
+  const settling = useRef(false);
   /** fly-to target from a log entry, eased toward over a few frames */
   const flyTo = useRef<THREE.Vector3 | null>(null);
   const seenFocus = useRef(useRobot.getState().focus?.seq ?? 0);
+
+  const commit = (c: NonNullable<typeof controls.current>) => {
+    ours.current = true;
+    c.update();
+    ours.current = false;
+    expected.current.copy(c.target);
+    expectedAz.current = c.getAzimuthalAngle();
+  };
 
   useEffect(() => {
     const pose = useRobot.getState().snapshot?.pose ?? plan.dock;
@@ -46,11 +84,17 @@ function FollowCamera({ plan }: { plan: FloorPlan }) {
     const c = controls.current;
     if (!c) return;
     c.target.set(x, 0, z);
-    expected.current.copy(c.target);
-    c.update();
+    anchor.current.copy(c.target);
+    lead.current = 0;
+    commit(c);
     const onChange = () => {
-      if (c.target.distanceToSquared(expected.current) > 1e-6) useRobot.getState().setFollow(false);
+      if (ours.current) return;
+      const st = useRobot.getState();
+      const panned = c.target.distanceToSquared(expected.current) > 1e-6;
+      const turned = navLock.current && Math.abs(angleDiff(c.getAzimuthalAngle(), expectedAz.current)) > 0.01;
+      if (st.follow && (panned || turned)) st.setFollow(false);
       expected.current.copy(c.target);
+      expectedAz.current = c.getAzimuthalAngle();
     };
     c.addEventListener('change', onChange);
     return () => c.removeEventListener('change', onChange);
@@ -61,6 +105,16 @@ function FollowCamera({ plan }: { plan: FloorPlan }) {
     if (!c) return;
     const st = useRobot.getState();
     const pose = st.snapshot?.pose;
+    const status = st.snapshot?.status;
+    const navFollow = st.follow && !!pose && (status === 'navigating' || status === 'blocked');
+    if (navFollow && !navLock.current) settling.current = true;
+    if (!navFollow) settling.current = false;
+    navLock.current = navFollow;
+    if (!st.follow) {
+      // the next follow glides from wherever the view is now
+      anchor.current.copy(c.target);
+      lead.current = 0;
+    }
 
     if (st.focus && st.focus.seq !== seenFocus.current) {
       seenFocus.current = st.focus.seq;
@@ -73,8 +127,7 @@ function FollowCamera({ plan }: { plan: FloorPlan }) {
       delta.current.subVectors(flyTo.current, c.target).setY(0).multiplyScalar(k);
       c.target.add(delta.current);
       camera.position.add(delta.current);
-      expected.current.copy(c.target);
-      c.update();
+      commit(c);
       if (c.target.distanceTo(flyTo.current) < 0.05) flyTo.current = null;
     }
 
@@ -96,16 +149,37 @@ function FollowCamera({ plan }: { plan: FloorPlan }) {
         .addScaledVector(right.current, mv.x * speed * dt);
       c.target.add(delta.current);
       camera.position.add(delta.current);
-      expected.current.copy(c.target);
-      c.update();
+      commit(c);
     } else if (st.follow && pose) {
       const [x, , z] = toScene(pose);
       const k = 1 - Math.exp(-dt * 4);
-      delta.current.set((x - c.target.x) * k, 0, (z - c.target.z) * k);
-      c.target.add(delta.current);
-      camera.position.add(delta.current);
-      expected.current.copy(c.target);
-      c.update();
+      anchor.current.x += (x - anchor.current.x) * k;
+      anchor.current.z += (z - anchor.current.z) * k;
+
+      offset.current.subVectors(camera.position, c.target);
+      if (navFollow) {
+        // swing round behind the robot (azimuth θ − π/2 looks along its heading),
+        // and on the way in, ease to the navigation tilt and zoom
+        sph.current.setFromVector3(offset.current);
+        const kr = 1 - Math.exp(-dt * 2.5);
+        sph.current.theta += angleDiff(pose.theta - Math.PI / 2, sph.current.theta) * kr;
+        if (settling.current) {
+          const navDist = NAV_DISTANCE * (isLargeMap(plan) ? 1 : 0.9);
+          sph.current.phi += (NAV_TILT - sph.current.phi) * kr;
+          sph.current.radius += (navDist - sph.current.radius) * kr;
+          if (Math.abs(NAV_TILT - sph.current.phi) < 0.01 && Math.abs(navDist - sph.current.radius) < 0.05) settling.current = false;
+        }
+        offset.current.setFromSpherical(sph.current);
+      }
+
+      // look ahead along the view's own heading: it tracks the robot's while navigating,
+      // and the robot stays put on screen as the view turns
+      const dist = offset.current.length();
+      lead.current += ((navFollow ? dist * NAV_LEAD : 0) - lead.current) * (1 - Math.exp(-dt * 2));
+      const az = Math.atan2(offset.current.x, offset.current.z);
+      c.target.set(anchor.current.x - Math.sin(az) * lead.current, 0, anchor.current.z - Math.cos(az) * lead.current);
+      camera.position.copy(c.target).add(offset.current);
+      commit(c);
     }
     if (scene.fog instanceof THREE.Fog) {
       const d = camera.position.distanceTo(c.target);
@@ -146,12 +220,23 @@ function FollowButton() {
   );
 }
 
+/** Battery level, sat with the other map controls. Hidden when nothing measures it. */
+function BatteryChip() {
+  const level = useRobot((s) => s.snapshot?.battery);
+  if (level == null) return null;
+  return (
+    <span className="pointer-events-auto rounded-[9px_12px_8px_11px] border-2 border-ink bg-card px-3 py-[5px] text-ink shadow-[2px_2px_0_var(--color-ink)]">
+      <Battery level={level} />
+    </span>
+  );
+}
+
 const LAYER_COPY: Record<keyof Layers, { label: string; hint: string }> = {
   plan: { label: 'floor plan', hint: 'the architect’s drawing of the floor' },
   lidar: { label: 'lidar', hint: 'what the robot’s lidar has mapped so far, plus its live sweep' },
 };
 
-function Toolbar({ view, setView, hasPlan }: { view: View; setView: (v: View) => void; hasPlan: boolean }) {
+function Toolbar({ hasPlan }: { hasPlan: boolean }) {
   const layers = useRobot((s) => s.layers);
   const setLayer = useRobot((s) => s.setLayer);
   const resetLidar = useRobot((s) => s.resetLidar);
@@ -159,23 +244,8 @@ function Toolbar({ view, setView, hasPlan }: { view: View; setView: (v: View) =>
   const keys = (Object.keys(LAYER_COPY) as (keyof Layers)[]).filter((k) => hasPlan || k !== 'plan');
   return (
     <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-      <div className="flex overflow-hidden rounded-[9px_12px_8px_11px] border-2 border-ink bg-card text-sm shadow-[2px_2px_0_var(--color-ink)]">
-        {(['3d', '2d'] as const).map((v) => (
-          <button
-            key={v}
-            onClick={() => {
-              setView(v);
-              // 3D starts on the robot; 2D starts on the whole floor
-              useRobot.getState().setFollow(v === '3d');
-            }}
-            title={v === '3d' ? `3D, riding along with ${BRAND.name}` : 'Flat map of the whole floor: pan, zoom, click to send'}
-            className={`px-3 py-1 font-semibold ${view === v ? 'bg-ink text-card' : 'text-ink hover:bg-marker'}`}
-          >
-            {v === '3d' ? '3D' : '2D map'}
-          </button>
-        ))}
-      </div>
       <FollowButton />
+      <BatteryChip />
       <div className="relative">
         <button
           onClick={() => setLayersOpen((o) => !o)}
@@ -210,7 +280,6 @@ function Toolbar({ view, setView, hasPlan }: { view: View; setView: (v: View) =>
 }
 
 export function MapScene({ plan }: { plan: FloorPlan }) {
-  const [view, setView] = useState<View>('3d');
   const clickMode = useRobot((s) => s.clickMode);
   const poseAnchor = useRobot((s) => s.poseAnchor);
   const labels = useRef(new Map<string, HTMLElement>());
@@ -229,23 +298,17 @@ export function MapScene({ plan }: { plan: FloorPlan }) {
 
   return (
     <div className="relative h-full w-full">
-      {view === '3d' ? (
-        <>
-          <Canvas flat shadows dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: Math.max(200, Math.max(w, h) * 4) }}>
-            <color attach="background" args={[COLORS.background]} />
-            <fog attach="fog" args={[COLORS.background, 30, 80]} />
-            <FollowCamera plan={plan} />
-            <SceneContents plan={plan} />
-            <DestinationLabelProjector destinations={labelItems} labels={labels} maxDistance={large ? 70 : Infinity} />
-          </Canvas>
-          <DestinationLabelOverlay destinations={labelItems} labels={labels} />
-        </>
-      ) : (
-        <Map2D plan={plan} />
-      )}
+      <Canvas flat shadows dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: Math.max(200, Math.max(w, h) * 4) }}>
+        <color attach="background" args={[COLORS.background]} />
+        <fog attach="fog" args={[COLORS.background, 30, 80]} />
+        <FollowCamera plan={plan} />
+        <SceneContents plan={plan} />
+        <DestinationLabelProjector destinations={labelItems} labels={labels} maxDistance={large ? 70 : Infinity} />
+      </Canvas>
+      <DestinationLabelOverlay destinations={labelItems} labels={labels} />
 
       <div className="pointer-events-none absolute left-3 right-3 top-3 flex flex-col items-start gap-2">
-        <Toolbar view={view} setView={setView} hasPlan={!!plan.planImage} />
+        <Toolbar hasPlan={!!plan.planImage} />
         {clickMode !== 'navigate' && (
           <p className="rounded-sm bg-marker px-1.5 font-hand text-xl leading-tight text-ink">
             {clickMode === 'obstacle'
@@ -257,22 +320,13 @@ export function MapScene({ plan }: { plan: FloorPlan }) {
         )}
       </div>
 
-      {view === '3d' && (
-        // always-on overview of the whole floor; click it to send, or open the full 2D map
-        <div
-          className="absolute bottom-3 right-3 hidden overflow-hidden rounded-[6px_9px_7px_8px] border-2 border-ink bg-card shadow-[3px_3px_0_var(--color-ink)] sm:block"
-          style={large ? { width: 'min(46%, 520px)', aspectRatio: `${aspect}` } : { width: 'min(30%, 260px)', aspectRatio: `${aspect}` }}
-        >
-          <Map2D
-            plan={plan}
-            mini
-            onExpand={() => {
-              setView('2d');
-              useRobot.getState().setFollow(false);
-            }}
-          />
-        </div>
-      )}
+      {/* always-on overview of the whole floor; click it to send */}
+      <div
+        className="absolute bottom-3 right-3 hidden overflow-hidden rounded-[6px_9px_7px_8px] border-2 border-ink bg-card shadow-[3px_3px_0_var(--color-ink)] sm:block"
+        style={large ? { width: 'min(46%, 520px)', aspectRatio: `${aspect}` } : { width: 'min(30%, 260px)', aspectRatio: `${aspect}` }}
+      >
+        <Map2D plan={plan} mini />
+      </div>
     </div>
   );
 }
