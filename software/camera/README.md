@@ -53,6 +53,10 @@ http://localhost:5173/control?camera=http://<pi>:8080/stream?topic=/image_raw
 
 Use the dev server (`npm run dev`) or `npm run preview` on a laptop. The GitHub Pages site is https, and browsers block plain-http video on https pages.
 
+## Show it on the joystick page
+
+The Pi's **Remote control** page (`hardware/firmware/raspberry-pi/bench_web.py`, http://127.0.0.1:8719/drive over the SSH tunnel) shows this stream above the joystick. Start this script, then start or reload that page. See [Camera](../../hardware/firmware/raspberry-pi/README.md#camera) in its README.
+
 ## Run it at boot (optional)
 
 To start the stream whenever the Pi turns on, create `/etc/systemd/system/posty-camera.service`. Change the user and path to match your Pi:
