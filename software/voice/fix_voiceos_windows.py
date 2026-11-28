@@ -8,6 +8,11 @@ launch command in VoiceOS's settings to run posty_voice.py with this Python.
 Quit VoiceOS first (tray icon -> Quit; closing the window is not enough), then:
     py -3 fix_voiceos_windows.py [--robot ws://<pi>:9090]
 and start VoiceOS again. A backup of the settings is written next to them.
+
+It also copies this folder's voiceos.integration.json (all the tools, phrases,
+confirmation cards and the transcript hook that tells VoiceOS what you're
+pointing at in the control room) into the app VoiceOS made, keeping its id.
+--keep-manifest leaves VoiceOS's own version alone.
 """
 
 import argparse
@@ -21,6 +26,9 @@ from pathlib import Path
 
 CONFIG = Path(os.environ.get('APPDATA', '')) / 'VoiceOS' / 'config.json'
 SCRIPT = Path(__file__).resolve().parent / 'posty_voice.py'
+MANIFEST = SCRIPT.with_name('voiceos.integration.json')
+# what we copy from our manifest; id, publisher and the rest stay VoiceOS's
+FROM_OURS = ('version', 'summary', 'description', 'tools', 'intents', 'asr', 'permissions', 'hooks', 'preferences')
 
 
 def voiceos_running():
@@ -31,6 +39,8 @@ def voiceos_running():
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--robot', default='ws://localhost:9090', help='rosbridge on the robot')
+    parser.add_argument('--keep-manifest', action='store_true',
+                        help="only fix the launch command; keep VoiceOS's own tools and phrases")
     args = parser.parse_args()
     if not CONFIG.exists():
         sys.exit(f'No VoiceOS settings at {CONFIG}. Is VoiceOS installed and opened once?')
@@ -53,6 +63,9 @@ def main():
             server['enabled'] = False
     for app in settings.get('installedIntegrations', []):
         if app.get('serverId') == keep['id']:
+            if not args.keep_manifest:
+                ours = json.loads(MANIFEST.read_text(encoding='utf-8'))
+                app['manifest'].update({k: ours[k] for k in FROM_OURS if k in ours})
             app['manifest']['runtime'] = {'kind': 'local-mcp', **launch}
             app['enabled'] = True
     CONFIG.write_text(json.dumps(settings, indent=2), encoding='utf-8')

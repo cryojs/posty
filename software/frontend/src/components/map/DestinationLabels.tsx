@@ -82,6 +82,8 @@ export function DestinationLabelOverlay({ destinations, labels }: { destinations
             else labels.current?.delete(d.id);
           }}
           onClick={() => pickGoal({ position: d.position, label: d.name })}
+          onPointerEnter={() => useRobot.getState().setPointer(d.position, d.name)}
+          onPointerMove={() => useRobot.getState().setPointer(d.position, d.name)}
           onDoubleClick={() => void sendPending()}
           style={{ visibility: 'hidden' }}
           title={`Plan a trip to ${d.name} (double-click to send right away)`}
