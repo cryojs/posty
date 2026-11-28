@@ -18,7 +18,7 @@ from lifecycle_msgs.srv import GetState
 from sensor_msgs.msg import LaserScan
 
 DOMAIN = '123'
-MAP = Path(__file__).resolve().parents[2] / 'map' / 'eng_lg.yaml'
+MAP = Path(__file__).resolve().parents[3] / 'map' / 'eng_lg.yaml'
 NAV2_NODES = ['map_server', 'amcl', 'controller_server', 'smoother_server', 'planner_server',
               'behavior_server', 'velocity_smoother', 'collision_monitor_nav', 'bt_navigator']
 
