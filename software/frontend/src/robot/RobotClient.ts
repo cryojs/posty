@@ -1,4 +1,4 @@
-import type { FloorPlan, Goal, LogEntry, Point2D, RobotSnapshot } from './types';
+import type { Building, FloorPlan, Goal, LogEntry, Point2D, RobotSnapshot } from './types';
 
 /**
  * Everything the UI needs from a robot. The simulator implements it today;
@@ -12,19 +12,27 @@ export interface RobotClient {
   connect(): Promise<void>;
   dispose(): void;
 
+  /** Map of the floor the robot is on right now. */
   getFloorPlan(): FloorPlan;
+  /** Every floor and elevator. */
+  getBuilding(): Building;
   getSnapshot(): RobotSnapshot;
 
   /** Called whenever robot state changes (pose updates arrive at ~20 Hz). */
   subscribe(listener: (s: RobotSnapshot) => void): () => void;
   onLog(listener: (e: LogEntry) => void): () => void;
 
-  /** Plan a route without moving — used for the preview line. Null if unreachable. */
-  planPath(goal: Point2D): Point2D[] | null;
+  /**
+   * Plan a route without moving — used for the preview line. Null if unreachable.
+   * For a goal on another floor this returns the first leg, to the elevator door.
+   */
+  planPath(goal: Point2D, floor?: number): Point2D[] | null;
   /** Like Nav2 NavigateToPose. Resolves true if accepted. */
   sendGoal(goal: Goal): Promise<boolean>;
   cancel(): void;
   returnHome(): Promise<boolean>;
+  /** A human says the elevator is here and held open. Resumes a trip waiting at the elevator. */
+  confirmElevator?(): void;
 
   /** Drop a dynamic obstacle at a world point (sim only for now). */
   addObstacle?(p: Point2D): void;

@@ -40,7 +40,7 @@ src/robot/RobotClient.ts      interface the UI talks to
 src/robot/SimRobotClient.ts   simulator: A* routes, turn-then-drive motion, Nav2-like status
 src/robot/RosbridgeRobotClient.ts  stub for the real ROS 2 + Nav2 robot (topic mapping documented inside)
 src/robot/store.ts            zustand store: snapshot, logs, pending goal + route preview
-src/data/floorplan.ts         placeholder 20 m × 12 m floor (replace with the real map from #2)
+src/data/floorplan.ts         placeholder two-floor building + elevator (replace with the real maps from #2)
 src/components/map/*          React Three Fiber scene (walls extruded from the grid)
 src/components/dashboard/*    camera, stats, mission controls, event log
 ```
