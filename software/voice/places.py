@@ -52,6 +52,18 @@ class Places:
                              + ', '.join(self.names()) + '.')
         return key
 
+    def named_in(self, said):
+        """The place named somewhere in a sentence ("move to room b now"), or None. No guessing."""
+        text = f' {normalize(said)} '
+        by_words = sorted(((key.replace('_', ' '), key) for key in self.points), key=lambda w: -len(w[0]))
+        for words, key in by_words:
+            if f' {words} ' in text:
+                return key
+        for alias, key in ALIASES.items():
+            if f' {alias} ' in text:
+                return key
+        return None
+
     def nearest(self, x, y):
         """(key, distance in m) of the named place closest to a floor-plan point."""
         key = min(self.points, key=lambda k: math.dist(self.points[k], (x, y)))

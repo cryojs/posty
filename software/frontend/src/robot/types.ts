@@ -130,6 +130,8 @@ export interface RobotSnapshot {
   motors: MotorState | null;
   /** the lidar collision check is slowing or stopping the robot right now; null when it isn't */
   safety: SafetyState | null;
+  /** bumps when the robot sends a new map or landmarks, so the UI redraws getFloorPlan() */
+  mapVersion?: number;
 }
 
 /**

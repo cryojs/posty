@@ -194,7 +194,7 @@ export type PaperEarthSceneProps = PaperEarthProps & {
   stars?: boolean;
   /** Nebula haze and shooting stars. */
   ambient?: boolean;
-  /** Posty Bot floating across the sky now and then. */
+  /** Posty floating across the sky now and then. */
   robot?: boolean;
   className?: string;
   style?: CSSProperties;

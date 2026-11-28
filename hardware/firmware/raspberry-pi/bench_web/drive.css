@@ -44,6 +44,13 @@
 .drive-readouts dt { color: var(--muted); font-size: .875rem; }
 .drive-readouts dd { margin: .2rem 0 0; color: var(--signal); font: 600 1.45rem var(--mono); }
 .drive-readouts dd.meta { color: var(--muted); font: .8rem var(--mono); }
+.drive-camera { grid-column: 1 / -1; }
+.camera-frame { position: relative; display: grid; place-items: center; margin-top: .75rem; aspect-ratio: 4 / 3;
+  max-height: 55vh; width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: .4rem; background: #0b1113;
+}
+.camera-frame img { width: 100%; height: 100%; object-fit: contain; }
+.camera-message { margin: 0; padding: 1rem; color: var(--muted); font: .9rem var(--mono); text-align: center; }
+#camera-state[data-live="true"] { color: var(--signal); }
 
 @media (max-width: 690px) {
   .drive-main { width: calc(100% - 1.5rem); }

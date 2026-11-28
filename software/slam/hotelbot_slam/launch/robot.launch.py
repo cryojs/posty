@@ -69,6 +69,31 @@ def camera(context):
     ]
 
 
+def landmarks_file(landmarks, mode, map_yaml):
+    """Where the control room's landmarks for this map live: next to the map they belong to.
+
+    Mapping writes them into floor_1, where `save_floor_map --floor 1` puts the map,
+    so the same landmarks come back when you navigate on that saved map.
+    """
+    if landmarks:
+        return os.path.expanduser(landmarks)
+    maps = os.path.expanduser('~/hotelbot_maps')
+    if mode == 'mapping' or not map_yaml:
+        return os.path.join(maps, 'floor_1', 'landmarks.json')
+    map_yaml = os.path.expanduser(map_yaml)
+    if os.path.basename(map_yaml) == 'map.yaml':
+        return os.path.join(os.path.dirname(map_yaml), 'landmarks.json')
+    stem = os.path.splitext(os.path.basename(map_yaml))[0]  # e.g. the floor-plan map in the repo
+    return os.path.join(maps, f'{stem}_landmarks.json')
+
+
+def web_bridge(context):
+    path = landmarks_file(Arg('landmarks').perform(context), Arg('mode').perform(context),
+                          Arg('map').perform(context))
+    return [Node(package='hotelbot_slam', executable='web_bridge', name='web_bridge', output='screen',
+                 parameters=[{'alignment_file': Arg('alignment'), 'landmarks_file': path}])]
+
+
 PASS_THROUGH = ('robot_params', 'laser_x', 'laser_y', 'laser_yaw', 'laser_frame', 'esp32_port',
                 'teleop_collision_check')
 
@@ -111,6 +136,8 @@ def generate_launch_description():
         DeclareLaunchArgument('map', default_value='', description='map.yaml to navigate on (mode:=navigate)'),
         DeclareLaunchArgument('alignment', default_value='',
                               description='align_maps output; leave empty when the map is the floor plan'),
+        DeclareLaunchArgument('landmarks', default_value='',
+                              description="the control room's saved spots; empty keeps them next to the map"),
         DeclareLaunchArgument('robot_params', default_value=os.path.join(share, 'config', 'robot.yaml')),
         DeclareLaunchArgument('esp32_port', default_value='', description='empty uses robot.yaml'),
         DeclareLaunchArgument('teleop_collision_check', default_value='true', choices=['true', 'false'],
@@ -141,8 +168,7 @@ def generate_launch_description():
         normalizer,
         rplidar,
 
-        Node(package='hotelbot_slam', executable='web_bridge', name='web_bridge', output='screen',
-             parameters=[{'alignment_file': Arg('alignment')}]),
+        OpaqueFunction(function=web_bridge),
         Node(package='rosbridge_server', executable='rosbridge_websocket', name='rosbridge',
              condition=IfCondition(Arg('rosbridge')), parameters=[{'port': Arg('rosbridge_port')}]),
 

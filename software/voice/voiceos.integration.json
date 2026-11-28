@@ -1,15 +1,22 @@
 {
   "schemaVersion": 1,
   "id": "com.postybot.posty",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Posty",
-  "summary": "Send Posty, the delivery robot, to a room by voice.",
-  "description": "Talk to Posty, the delivery robot: send it to a room, ask where it is, stop it or send it home. It drives through the robot's own navigation, the same as the Posty control room. Its motors must be turned on in the control room first.",
+  "summary": "Send Posty, the delivery robot, to a room by voice, or point at the map and say \"go there\".",
+  "description": "Talk to Posty, the delivery robot: send it to a room, point at the control-room map and say \"go there\", ask what you're pointing at or where it is, stop it or send it home. It drives through the robot's own navigation, the same as the Posty control room, which shows every voice command as it happens. Its motors must be turned on in the control room first.",
   "categories": ["Productivity"],
-  "supportedPlatforms": ["win32", "darwin"],
-  "publisher": { "id": "postybot", "name": "Posty Bot team" },
-  "runtime": { "kind": "local-mcp", "command": "py", "args": ["-3", "posty_voice.py"] },
-  "permissions": [],
+  "supportedPlatforms": ["darwin", "win32"],
+  "publisher": { "id": "postybot", "name": "Posty team" },
+  "homepage": "https://github.com/otterbox901/tx26-delivery-bot",
+  "repository": "https://github.com/otterbox901/tx26-delivery-bot",
+  "runtime": { "kind": "local-mcp", "command": "python3", "args": ["posty_voice.py"] },
+  "permissions": [
+    { "kind": "transcript", "scope": "agent" }
+  ],
+  "hooks": {
+    "transcript": {}
+  },
   "preferences": [
     {
       "name": "POSTY_ROBOT_URL",
@@ -19,7 +26,7 @@
       "description": "rosbridge on the robot: ws://<pi>:9090. Use ws://localhost:9090 for the fake robot."
     }
   ],
-  "asr": { "vocabulary": ["Posty", "Posty Bot", "atrium", "north lobby", "south corridor", "hall C", "hall D"] },
+  "asr": { "vocabulary": ["Posty", "atrium", "north lobby", "south corridor", "hall C", "hall D", "control room"] },
   "intents": [
     {
       "name": "deliver",
@@ -31,6 +38,29 @@
         "Deliver this to {destination} with Posty"
       ] },
       "slots": { "destination": { "type": "string", "required": true, "examples": ["room B", "the atrium"] } }
+    },
+    {
+      "name": "go_there",
+      "tool": "send_posty_there",
+      "description": "Send Posty to the spot under the mouse on the Posty control-room map.",
+      "utterances": { "en": [
+        "Posty go there", "Posty take this there", "Send Posty there", "Posty go here",
+        "Posty go where I'm pointing", "Take this to this room Posty"
+      ] },
+      "fixedArgs": { "target": "pointer" }
+    },
+    {
+      "name": "send_it",
+      "tool": "send_posty_there",
+      "description": "Send Posty on the trip already picked on the control-room map.",
+      "utterances": { "en": ["Posty send it", "Posty go ahead", "Send it Posty", "Posty go"] },
+      "fixedArgs": { "target": "picked" }
+    },
+    {
+      "name": "pointing",
+      "tool": "what_am_i_pointing_at",
+      "description": "What the user is pointing at on the Posty control-room map.",
+      "utterances": { "en": ["What am I pointing at", "Posty what's this room", "Which room is that Posty"] }
     },
     {
       "name": "where",
@@ -61,7 +91,7 @@
     {
       "name": "deliver_to",
       "title": "Send Posty",
-      "description": "Send Posty, the delivery robot, to deliver something to a named place: North Lobby, Room A, Room B, Room G, Room H, Hall C, Hall D, Atrium, Room E, Room F, South Corridor.",
+      "description": "Send Posty, the delivery robot, to deliver something to a named place: North Lobby, Room A, Room B, Room G, Room H, Hall C, Hall D, Atrium, Room E, Room F, South Corridor. If the user says \"there\", \"here\" or \"this room\" instead of a name, use send_posty_there.",
       "inputSchema": {
         "type": "object",
         "properties": { "destination": { "type": "string", "description": "Where to go, e.g. \"room B\" or \"the atrium\"." } },
@@ -72,13 +102,54 @@
         "root": {
           "type": "card",
           "title": "Send Posty",
-          "children": [ { "type": "textField", "bind": "{{destination}}", "label": "Deliver to" } ],
+          "children": [ { "type": "textField", "bind": "{{destination}}", "label": "Deliver to", "required": true } ],
           "footer": [ { "type": "actions", "items": [
             { "label": "Cancel", "role": "cancel" },
             { "label": "Send Posty", "role": "confirm", "color": "accent" }
           ] } ]
         }
       }
+    },
+    {
+      "name": "send_posty_there",
+      "title": "Send Posty there",
+      "description": "Send Posty, the delivery robot, to the spot the user is pointing at with the mouse on the Posty control-room map, or to the trip they picked by clicking the map. Use when they say \"Posty, go there\", \"take this here\", \"send it to this room\", \"go where I'm pointing\", or \"send it\" / \"go ahead\" after picking a room on the map.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": ["pointer", "picked"],
+            "description": "\"pointer\" (default): where the mouse is. \"picked\": the trip already picked on the map, for \"send it\" or \"go ahead\"."
+          }
+        },
+        "required": []
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Send Posty there",
+          "children": [
+            { "type": "text", "text": "Posty drives to the spot on the control-room map.", "variant": "body" },
+            { "type": "select", "bind": "{{target}}", "label": "Where", "options": [
+              { "label": "Where my mouse is", "value": "pointer" },
+              { "label": "The trip I picked", "value": "picked" }
+            ] }
+          ],
+          "footer": [ { "type": "actions", "items": [
+            { "label": "Cancel", "role": "cancel" },
+            { "label": "Send Posty", "role": "confirm", "color": "accent" }
+          ] } ]
+        }
+      }
+    },
+    {
+      "name": "what_am_i_pointing_at",
+      "title": "What am I pointing at",
+      "description": "What the user is looking at in the Posty control room: the room under the mouse on the map and any trip picked but not sent.",
+      "annotations": { "readOnlyHint": true },
+      "inputSchema": { "type": "object", "properties": {} }
     },
     {
       "name": "where_is_posty",
@@ -97,7 +168,19 @@
       "name": "send_posty_home",
       "title": "Send Posty home",
       "description": "Send Posty, the delivery robot, back to its dock in the north lobby.",
-      "inputSchema": { "type": "object", "properties": {} }
+      "inputSchema": { "type": "object", "properties": {} },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Send Posty home",
+          "children": [ { "type": "text", "text": "Posty drives back to its dock in the north lobby.", "variant": "body" } ],
+          "footer": [ { "type": "actions", "items": [
+            { "label": "Cancel", "role": "cancel" },
+            { "label": "Send home", "role": "confirm", "color": "accent" }
+          ] } ]
+        }
+      }
     },
     {
       "name": "list_destinations",
