@@ -43,6 +43,14 @@ class ScreenContextTest(unittest.TestCase):
         for said in ['room B', 'the atrium', 'home', 'hall c', '']:
             self.assertFalse(is_deictic(said), said)
 
+    def test_sentences_with_no_place_but_a_pointer_word(self):
+        posty = Posty('ws://unused')
+        posty.go_there = lambda target='pointer': {'went': 'there'}
+        for said in ['come here', 'move there', 'drive to this point', 'go to the room I am hovering', 'over to that one']:
+            self.assertEqual(posty.deliver_to(said), {'went': 'there'}, said)
+        self.assertEqual(self.places.named_in('take this to room b please'), 'room_b')
+        self.assertIsNone(self.places.named_in('come here'))
+
     def test_pointer_on_a_room_means_that_room(self):
         x, y = ROOM_A
         spot = screen(cursor={'x': x + 0.5, 'y': y, 'idle_s': 1}).target(self.places)

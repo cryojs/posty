@@ -42,6 +42,15 @@ DEICTIC = {'there', 'here', 'this', 'that', 'it', 'it there', 'this there', 'it 
            'room i clicked', 'place i picked', 'what i m pointing at', 'what i picked', 'what i clicked'}
 
 
+# any of these, in a sentence that names no place, means "where I'm pointing" ("come here", "move there")
+POINTER_WORDS = re.compile(r'\b(?:there|here|this|that|cursor|mouse|pointer|pointing|pointed|hovering|highlighted'
+                           r'|selected|picked|clicked)\b')
+
+
+def mentions_pointer(said):
+    return bool(POINTER_WORDS.search((said or '').lower()))
+
+
 def is_deictic(said):
     """True for "there", "this room", "where I'm pointing"... (not "room B")."""
     words = re.sub(r'[^a-z ]+', ' ', (said or '').lower()).split()

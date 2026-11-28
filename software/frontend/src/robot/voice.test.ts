@@ -108,6 +108,16 @@ describe('pointing at the map', () => {
     expect(understand('take this to room B').tool).toBe('deliver_to');
   });
 
+  it('a sentence with no place but "here"/"that"/"cursor" means the pointer', async () => {
+    for (const said of ['come here', 'move there', 'drive to this point', 'go to the room I am hovering', 'posty come over here please']) {
+      expect(understand(said, places).tool, said).toBe('send_posty_there');
+    }
+    expect(understand('take this to room B', places).tool).toBe('deliver_to');
+    expect(understand('is it there yet?', places).tool).toBe('where_is_posty');
+    const c = await runVoiceTool(makeSim(), 'deliver_to', 'move over there now', { pointer: pointer(roomB.position.x, roomB.position.y), pendingGoal: null });
+    expect(c.place).toBe('Room B');
+  });
+
   it('"go there" drives to the room under the mouse', async () => {
     const sim = makeSim();
     const c = await runVoiceTool(sim, 'send_posty_there', undefined, { pointer: pointer(roomB.position.x + 0.4, roomB.position.y), pendingGoal: null });

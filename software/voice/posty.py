@@ -24,7 +24,7 @@ import threading
 import time
 
 import glance
-from context import CONTEXT_TOPIC, ScreenContext, is_deictic
+from context import CONTEXT_TOPIC, ScreenContext, is_deictic, mentions_pointer
 from places import HOME, Alignment, Places, spoken
 from rosbridge import Rosbridge
 
@@ -184,7 +184,8 @@ class Posty:
         return result
 
     def deliver_to(self, destination, label=None):
-        if is_deictic(destination):
+        # "there", "this room", or a sentence with "here"/"that"/"cursor" and no place in it: the pointer
+        if is_deictic(destination) or (mentions_pointer(destination) and not self.places.named_in(destination)):
             return self.go_there()
         key = self.places.find(destination)
         name = label or spoken(key)
