@@ -213,7 +213,8 @@ const Tone = createContext(PAPER);
 
 /** Fold lines: a soft pencil-grey crease along every edge, like scored card. */
 function Crease() {
-  return <Edges color="#a59c8c" threshold={15} lineWidth={1.3} />;
+  // the white core of the card showing along every cut edge, like a paper cutout
+  return <Edges color="#fffaf0" threshold={15} lineWidth={2} />;
 }
 
 /** A box of folded card with printed windows on its four sides. `y0` is its base. */
@@ -607,17 +608,35 @@ function TrafficLights() {
   );
 }
 
+/** A tree cut from two cards slotted together: a scalloped green crown on a trunk, seen from any side. */
+const TREE_SHAPE = (() => {
+  const sh = new THREE.Shape();
+  // trunk
+  sh.moveTo(-0.09, 0);
+  sh.lineTo(0.09, 0);
+  sh.lineTo(0.09, 1.0);
+  // scalloped crown, round the top
+  const bumps = 9;
+  for (let i = 0; i <= bumps; i++) {
+    const a = -Math.PI / 2 + 0.35 + (i / bumps) * (2 * Math.PI - 0.7);
+    const r = i % 2 ? 0.95 : 0.82;
+    sh.lineTo(Math.cos(a) * r, 1.85 + Math.sin(a) * r * 1.15);
+  }
+  sh.lineTo(-0.09, 1.0);
+  sh.closePath();
+  return new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false });
+})();
+
 function Tree({ x, z, s = 1 }: { x: number; z: number; s?: number }) {
+  const green = x * 7 + z * 3 > 0 ? '#7fb86a' : '#9cc97f';
   return (
-    <group position={[x, 0.18, z]} scale={s}>
-      <mesh position={[0, 0.6, 0]} castShadow>
-        <cylinderGeometry args={[0.07, 0.1, 1.2, 6]} />
-        <meshStandardMaterial color="#b98a5e" roughness={1} />
-      </mesh>
-      <mesh position={[0, 1.75, 0]} scale={[1, 1.25, 1]} castShadow receiveShadow>
-        <icosahedronGeometry args={[0.8, 0]} />
-        <meshStandardMaterial color={x * 7 + z * 3 > 0 ? '#9cc58a' : '#b5d39a'} roughness={1} flatShading />
-      </mesh>
+    <group position={[x, 0.18, z]} scale={s} rotation-y={(x * 13 + z * 7) % Math.PI}>
+      {[0, Math.PI / 2].map((r) => (
+        <mesh key={r} geometry={TREE_SHAPE} rotation-y={r} position={[0, 0, 0]} castShadow receiveShadow>
+          <meshStandardMaterial color={green} roughness={1} side={THREE.DoubleSide} />
+          <Edges color="#fffaf0" threshold={30} lineWidth={1.6} />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -1021,6 +1040,7 @@ function Surroundings() {
     t.repeat.set(FAR / 2, 1);
     return t;
   }, []);
+  const grain = useMemo(() => paperTexture('#ffffff', 31), []);
   const { bodies, roofs } = useMemo(() => {
     const rand = rng(77);
     const bodies: { p: THREE.Vector3; s: THREE.Vector3; c: THREE.Color }[] = [];
@@ -1076,12 +1096,71 @@ function Surroundings() {
       ))}
       <instancedMesh ref={bodyRef} args={[undefined, undefined, bodies.length]} receiveShadow>
         <boxGeometry />
-        <meshStandardMaterial roughness={1} />
+        <meshStandardMaterial roughness={1} map={grain} />
       </instancedMesh>
       <instancedMesh ref={roofRef} args={[undefined, undefined, roofs.length]}>
         <cylinderGeometry args={[0.36 * Math.SQRT2, 0.5 * Math.SQRT2, 1, 4, 1]} />
         <meshStandardMaterial color={ZINC} roughness={1} flatShading />
       </instancedMesh>
+    </group>
+  );
+}
+
+/** A cloud cut from card: a flat lumpy outline, a little thickness, white edge. */
+function cloudGeometry(seed: number) {
+  const rand = rng(seed);
+  const sh = new THREE.Shape();
+  const w = 14 + rand() * 10;
+  sh.moveTo(-w / 2, 0);
+  const n = 4 + Math.floor(rand() * 3);
+  for (let i = 0; i < n; i++) {
+    const x0 = -w / 2 + (i / n) * w;
+    const x1 = -w / 2 + ((i + 1) / n) * w;
+    const h = 3 + rand() * 4 + (i > 0 && i < n - 1 ? 2 : 0);
+    sh.bezierCurveTo(x0, h, x1, h, x1, 0);
+  }
+  sh.closePath();
+  return new THREE.ExtrudeGeometry(sh, { depth: 0.6, bevelEnabled: false });
+}
+
+/** Paper clouds and a paper sun hung in the evening sky, drifting slowly. */
+function PaperSky() {
+  const clouds = useMemo(
+    () =>
+      [
+        { at: [-150, 36, -200], s: 1.2, seed: 1 },
+        { at: [70, 44, -270], s: 1.0, seed: 2 },
+        { at: [190, 34, -150], s: 1.1, seed: 3 },
+        { at: [-250, 40, -40], s: 1.0, seed: 4 },
+        { at: [-20, 32, -320], s: 1.4, seed: 5 },
+        { at: [130, 52, -300], s: 0.8, seed: 6 },
+      ].map((c) => ({ ...c, geo: cloudGeometry(c.seed) })),
+    [],
+  );
+  const group = useRef<THREE.Group>(null);
+  const camera = useThree((st) => st.camera);
+  useFrame((state) => {
+    const g = group.current;
+    if (!g) return;
+    g.children.forEach((c, i) => {
+      if (i >= clouds.length) return;
+      c.position.x = clouds[i].at[0] + Math.sin(state.clock.elapsedTime * 0.03 + i) * 12;
+      c.lookAt(camera.position.x, c.position.y, camera.position.z);
+    });
+  });
+  return (
+    <group ref={group}>
+      {clouds.map((c, i) => (
+        <mesh key={i} geometry={c.geo} position={c.at as [number, number, number]} scale={c.s * 2.6}>
+          <meshStandardMaterial color="#fffaf3" emissive="#fff1e8" emissiveIntensity={0.6} roughness={1} fog={false} />
+          <Edges color="#f2c7b6" threshold={30} lineWidth={1.4} />
+        </mesh>
+      ))}
+      {/* the sun, a disc of card low over the rooftops */}
+      <mesh position={[-230, 30, -70]} onUpdate={(m) => m.lookAt(0, 30, 0)}>
+        <circleGeometry args={[16, 48]} />
+        <meshBasicMaterial color="#ffd49a" fog={false} side={THREE.DoubleSide} />
+      </mesh>
     </group>
   );
 }
@@ -1216,6 +1295,7 @@ function City({ still, leaving }: { still: boolean; leaving: boolean }) {
       <EiffelTower x={EIFFEL_AT[0]} z={EIFFEL_AT[1]} />
       <Surroundings />
       <SkyDome />
+      <PaperSky />
       <Lamps glow={glow} />
       <TrafficLights />
       {/* market square on the near corner */}

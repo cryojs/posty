@@ -528,3 +528,59 @@ body,
     animation: none;
   }
 }
+
+/* ---------- stickers (home page) ----------
+   Die-cut vinyl stickers: a thick white border cut round the shape, a soft shadow
+   lifting it off the scene, and one corner peeling up. */
+.font-title {
+  font-family: var(--font-title);
+}
+.sticker {
+  /* positioned by the page (relative or absolute), which also anchors the peel */
+  font-family: var(--font-title);
+  color: var(--color-ink);
+  background: #fffdf7;
+  border-radius: 16px 20px 15px 19px;
+  box-shadow:
+    0 0 0 5px #fffdf7,
+    0 1px 0 5px rgba(31, 42, 68, 0.12),
+    0 10px 18px rgba(31, 42, 68, 0.28);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+/* the peeling corner: a curl of the sticker's white back */
+.sticker::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 0 0 14px 0;
+  background: linear-gradient(135deg, transparent 48%, #ece5d6 50%, #fffdf7 70%);
+  box-shadow: -2px -2px 3px rgba(31, 42, 68, 0.15);
+  pointer-events: none;
+}
+a.sticker:hover,
+button.sticker:hover,
+a.sticker:focus-visible,
+button.sticker:focus-visible {
+  transform: translateY(-3px) rotate(-1deg) scale(1.03);
+  box-shadow:
+    0 0 0 5px #fffdf7,
+    0 1px 0 5px rgba(31, 42, 68, 0.12),
+    0 16px 24px rgba(31, 42, 68, 0.3);
+}
+a.sticker:active,
+button.sticker:active {
+  transform: translateY(2px);
+}
+.sticker-red {
+  background: var(--color-mail-red);
+  color: #fffdf7;
+}
+.sticker-blue {
+  background: var(--color-mail-blue);
+  color: #fffdf7;
+}

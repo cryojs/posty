@@ -7,18 +7,18 @@ import { RobotDoodle } from '../components/doodles';
 import { PaperLoader } from '../components/PaperLoader';
 import { LandingGlobe } from '../components/locate/LandingGlobe';
 
-/** The posty logo as a paper sticker. */
+/** The posty logo as a die-cut sticker. */
 function PaperLogo() {
   return (
-    <span className="paper-btn inline-flex -rotate-2 items-center gap-1.5 px-3 py-1.5">
+    <span className="sticker relative inline-flex -rotate-2 items-center gap-1.5 px-3 py-1.5">
       <RobotDoodle className="h-8 w-9 -scale-x-100" />
-      <span className="text-2xl leading-none text-ink">{BRAND.short}</span>
+      <span className="font-title text-2xl leading-none text-mail-red">{BRAND.short}</span>
     </span>
   );
 }
 
-/** Airmail card colours, letter by letter. */
-const CARD = ['#d64534', '#2f5aa8', '#f2b632', '#3f7d4e', '#d64534', '#2f5aa8', '#f2b632'];
+/** Airmail red and blue, letter by letter, like the control room. */
+const CARD = ['#d64534', '#2f5aa8'];
 
 /** Letters cut from coloured card, each set down by hand (a hair crooked, a hair high or low). */
 function CutLetters({ text }: { text: string }) {
@@ -79,9 +79,9 @@ export function Home() {
         <Link
           to={team ? '/control' : '/login'}
           state={team ? undefined : { from: '/control' }}
-          className="paper-btn pointer-events-auto rotate-1 px-4 py-1.5 text-lg"
+          className="sticker sticker-blue pointer-events-auto relative rotate-2 px-5 py-1.5 text-lg"
         >
-          {team ? 'team control room' : 'log in'}
+          login
         </Link>
       </header>
 
@@ -93,7 +93,7 @@ export function Home() {
         <button
           type="button"
           onClick={() => setOrdering(true)}
-          className="paper-btn paper-btn-red pointer-events-auto mt-7 -rotate-2 px-10 py-3 text-3xl sm:text-4xl"
+          className="sticker sticker-red pointer-events-auto relative mt-7 -rotate-2 px-10 py-3 text-3xl sm:text-4xl"
         >
           order
         </button>
