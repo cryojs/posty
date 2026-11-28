@@ -97,6 +97,12 @@ class Rosbridge:
             self.changed.wait_for(lambda: topic in self.latest or not self.ws, timeout_s)
             return self.latest.get(topic)
 
+    def wait_for_newer(self, topic, after, timeout_s):
+        """The first message on a topic that arrives after time `after` (time.time()), or the latest after timeout_s."""
+        with self.changed:
+            self.changed.wait_for(lambda: self.received.get(topic, 0) > after or not self.ws, timeout_s)
+            return self.latest.get(topic)
+
     def call_service(self, service, srv_type, timeout_s=5.0):
         call_id = f'call:{next(self.ids)}'
         event, reply = threading.Event(), []
