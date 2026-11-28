@@ -40,6 +40,8 @@ Only the Python standard library is used, so there's nothing to install.
 | `ws_client.py` | A tiny WebSocket client |
 | `mcp_stdio.py` | A minimal MCP server over stdin/stdout |
 | `test_posty_voice.py` | Tests, including end to end against the fake robot |
+| `fix_voiceos_windows.py` | Fixes the launch command VoiceOS for Windows gives the app (see below) |
+| `voiceos.integration.json` | The app as a VoiceOS manifest: phrases, vocabulary, confirmation card |
 
 ## Test it (Windows, no robot needed)
 
@@ -63,13 +65,7 @@ own terminal, from the repo root.
    py -3 posty_voice.py try where_is_posty
    py -3 posty_voice.py try stop_posty
    ```
-4. **With VoiceOS:** go to Settings → Integrations → Custom Integrations → Add. Use the name
-   `Posty` and this launch command:
-   ```
-   py -3 C:\Users\<you>\...\tx26-delivery-bot\software\voice\posty_voice.py --robot ws://localhost:9090
-   ```
-   Then say "Posty, take this to room B". VoiceOS keeps the integration running, and
-   its log view shows what `posty_voice.py` prints on stderr.
+4. **With VoiceOS:** see [Set up VoiceOS on Windows](#set-up-voiceos-on-windows) below.
 5. **Automated tests:**
    ```powershell
    cd software\voice; py -3 -m unittest -v
@@ -78,12 +74,38 @@ own terminal, from the repo root.
 **On the real robot,** replace `ws://localhost:9090` with `ws://<pi>:9090` (rosbridge
 from `robot.launch.py`).
 
-## Not checked yet
+## Set up VoiceOS on Windows
 
-- **VoiceOS itself.** The integration follows VoiceOS's documented custom-MCP path
-  and the MCP spec, and it's tested with an MCP client that speaks the same
-  protocol. It hasn't run inside the VoiceOS app. VoiceOS's docs are Mac-first,
-  so confirm custom integrations work on Windows.
-- **Confirmation cards.** VoiceOS shows these before "acting" tools only for
-  integrations installed with a manifest folder. This one uses the simpler
-  custom-integration path.
+Tested with VoiceOS 0.1.43 for Windows. The website only links the Mac download; the
+Windows installer, signed by VoiceOS's company WakoAI Inc., is at
+https://api.voiceos.com/delivery/releases/primary/VoiceOS-Installer.exe.
+
+The Windows app has no "add my own server" button, so it takes three steps:
+
+1. **Have VoiceOS make the app.** In **Apps → Custom → Create**, paste:
+   > Make an app called Posty that uses my existing local MCP server. Don't write new
+   > tools. Run `C:\…\software\voice\posty_voice.py --robot ws://localhost:9090` with
+   > Python. It has 5 tools: deliver_to, where_is_posty, stop_posty, send_posty_home,
+   > list_destinations.
+
+   It builds a Posty app with the five actions and confirmation cards. It then
+   says the connection timed out, because it launches the app with
+   `/bin/zsh run.sh`, a Mac shell.
+2. **Fix the launch command.** Quit VoiceOS from its tray icon (closing the window
+   isn't enough), then run `py -3 fix_voiceos_windows.py`. Add `--robot ws://<pi>:9090`
+   for the real robot. It backs up VoiceOS's settings first.
+3. **Start VoiceOS again.** Posty shows as connected. Turn the motors on in the control
+   room, hold **Left Ctrl + Left Alt** (Agent Mode) and say "Posty, take this to room B".
+
+If you rebuild Posty with Create, VoiceOS writes the Mac launcher again; repeat step 2.
+`voiceos.integration.json` here is the same app as a hand-written manifest, for VoiceOS
+builds that offer "Install from folder" (this Windows build didn't show it).
+
+## Status
+
+- **Works in VoiceOS on Windows.** Spoken "deliver to", "where's Posty" and "stop"
+  reached the robot (the fake one) through VoiceOS's Agent Mode.
+- **Not yet on the real robot.** Only tested against `tools/fake_rosbridge.py`. It
+  drives in straight lines through walls; Nav2 on the robot plans around them.
+- **Microphone.** If VoiceOS says the mic has "no usable signal", check Windows
+  Settings → Privacy & security → Microphone, and VoiceOS's mic choice.
