@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BRAND } from '../../brand';
 import { OCCUPIED, worldSize } from '../../lib/grid';
 import { moveInput } from '../../lib/heldKeys';
-import { ExpandIcon, FitIcon } from '../icons';
+import { FitIcon } from '../icons';
 import type { LidarMap } from '../../lidar/LidarMap';
 import { useRobot } from '../../robot/store';
 import type { FloorPlan, Point2D } from '../../robot/types';
@@ -51,7 +51,7 @@ function gridCanvas(plan: FloorPlan): HTMLCanvasElement {
  * `mini` = the small always-on overview in the corner of the 3D view (fixed fit,
  * no pan/zoom, no labels).
  */
-export function Map2D({ plan, mini = false, onExpand }: { plan: FloorPlan; mini?: boolean; onExpand?: () => void }) {
+export function Map2D({ plan, mini = false }: { plan: FloorPlan; mini?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const xf = useRef<ViewXf>({ scale: 1, tx: 0, ty: 0 });
@@ -486,17 +486,6 @@ export function Map2D({ plan, mini = false, onExpand }: { plan: FloorPlan; mini?
         >
           {tip.text}
         </div>
-      )}
-      {mini && onExpand && (
-        <button
-          onClick={onExpand}
-          title="Open the full 2D map"
-          className="absolute right-1 top-1 rounded-sm border border-ink bg-card/95 px-1.5 font-mono text-[11px] font-bold text-ink hover:bg-marker"
-        >
-          <span className="inline-flex items-center gap-1">
-            <ExpandIcon /> 2D
-          </span>
-        </button>
       )}
       {!mini && (
         <div className="absolute bottom-3 right-3">
