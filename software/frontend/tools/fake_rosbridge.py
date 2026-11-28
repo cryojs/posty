@@ -13,7 +13,7 @@ publishes on another topic (e.g. /web/voice from software/voice) reaches every c
 to it, like a real ROS topic. It also serves a test-card
 webcam stream where web_video_server would (http://localhost:8080/stream), so
 the camera tab can be checked too (needs Pillow; skipped without it). It sends
-software/map/eng_lg.pgm as its SLAM map on /map, and keeps landmarks saved from
+software/map/eng_lg.pgm as its SLAM map on /map (or any saved map: --map map.yaml), and keeps landmarks saved from
 the control room (/web/landmark_edit -> /web/landmarks) in memory, the same way
 web_bridge does on the robot.
 
@@ -46,8 +46,18 @@ TRACK_WIDTH = 0.46  # robot.yaml track_width_m, for the wheel speeds on /web/vel
 NONE, STOP, APPROACH = 0, 1, 3
 
 REPO = Path(__file__).resolve().parents[3]
-MAP_PGM = REPO / 'software' / 'map' / 'eng_lg.pgm'
-MAP_RESOLUTION = 0.121  # eng_lg.yaml
+MAP_YAML = REPO / 'software' / 'map' / 'eng_lg.yaml'  # --map picks another, e.g. a saved SLAM map
+
+
+def read_map_yaml(path):
+    """image, resolution and origin from a map_server map.yaml (flat keys only, so no PyYAML needed)."""
+    info = {}
+    for line in Path(path).read_text().splitlines():
+        key, _, value = line.partition(':')
+        info[key.strip()] = value.split('#')[0].strip()
+    origin = [float(v) for v in info.get('origin', '[0, 0, 0]').strip('[]').split(',')]
+    image = Path(path).parent / info['image']
+    return image, float(info['resolution']), origin
 
 
 def load_landmarks_module():
@@ -63,7 +73,8 @@ LANDMARKS = load_landmarks_module().Landmarks('')  # in memory: gone when the fa
 
 def occupancy_grid():
     """eng_lg.pgm as a nav_msgs/OccupancyGrid, the way map_server would publish it."""
-    raw = MAP_PGM.read_bytes()
+    image, resolution, origin = read_map_yaml(MAP_YAML)
+    raw = image.read_bytes()
     fields, offset = [], 0
     while len(fields) < 4:  # P5, width, height, maxval
         while raw[offset:offset + 1].isspace():
@@ -79,8 +90,8 @@ def occupancy_grid():
     rows = [pixels[r * width:(r + 1) * width] for r in range(height)][::-1]  # ROS row 0 is the bottom
     data = [value.get(px, -1) for row in rows for px in row]
     return {'header': {'frame_id': 'map'},
-            'info': {'width': width, 'height': height, 'resolution': MAP_RESOLUTION,
-                     'origin': {'position': {'x': 0.0, 'y': 0.0, 'z': 0.0}}},
+            'info': {'width': width, 'height': height, 'resolution': resolution,
+                     'origin': {'position': {'x': origin[0], 'y': origin[1], 'z': 0.0}}},
             'data': data}
 
 
@@ -332,8 +343,16 @@ async def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--port', type=int, default=9090)
     parser.add_argument('--camera-port', type=int, default=8080, help='0 turns the fake camera off')
+    parser.add_argument('--map', help='map.yaml to send on /map, e.g. a saved SLAM map '
+                                      '(default: software/map/eng_lg.yaml)')
     args = parser.parse_args()
+    global MAP_YAML
+    if args.map:
+        MAP_YAML = Path(args.map).expanduser().resolve()
     robot = FakeRobot()
+    if args.map:  # start where mapping started, the saved map's (0, 0)
+        robot.x, robot.y = 0.0, 0.0
+        print(f'sending {MAP_YAML} on /map', flush=True)
     if args.camera_port:
         serve_camera(robot, args.camera_port)
 

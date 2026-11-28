@@ -33,9 +33,10 @@ def tools(posty):
     return [
         Tool('deliver_to', 'Send Posty, the delivery robot, to deliver something to a named place in the '
              'building. Use when the user says things like "Posty, take this to room B", "deliver this to '
-             f'the atrium" or "send Posty to hall C". Places: {places}. If they say "there", "here" or "this '
-             'room" instead of a name, use send_posty_there.',
-             posty.deliver_to, {'destination': f'where to go, e.g. "room B". One of: {places}'}),
+             f'the atrium" or "send Posty to hall C". Places: {places}, plus any landmark saved on the '
+             "robot's map in the control room (e.g. 'the whiteboard'; list_destinations names them). "
+             'If they say "there", "here" or "this room" instead of a name, use send_posty_there.',
+             posty.deliver_to, {'destination': f'where to go, e.g. "room B" or a saved landmark. One of: {places}, or a landmark'}),
         Tool('send_posty_there', 'Send Posty, the delivery robot, to the spot the user is pointing at with '
              'the mouse on the control-room map, or to the trip they picked by clicking the map. Use when '
              'they say "Posty, go there", "take this here", "send it to this room", "go where I\'m '
