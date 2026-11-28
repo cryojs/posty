@@ -11,6 +11,7 @@ import {
   DepartIcon,
   ElevatorIcon,
   LocateIcon,
+  MicIcon,
   PlugIcon,
   RerouteIcon,
   StopIcon,
@@ -31,6 +32,7 @@ const KIND_ICON: Record<LogKind, IconC> = {
   tidy: BroomIcon,
   elevator: ElevatorIcon,
   battery: BatteryIcon,
+  voice: MicIcon,
 };
 
 /** for entries from clients that don't tag a kind */
@@ -48,10 +50,15 @@ const TONE: Record<LogLevel, string> = {
   error: 'text-mail-red bg-mail-red/10',
 };
 
-type Filter = 'all' | 'trips' | 'issues';
+/** voice commands stand out in highlighter yellow, whatever happened next */
+const VOICE_TONE = 'text-ink bg-marker';
+
+type Filter = 'all' | 'trips' | 'voice' | 'issues';
 const TRIP_KINDS: LogKind[] = ['depart', 'arrive', 'stop', 'elevator'];
 const isIssue = (l: LogEntry) => l.level === 'warn' || l.level === 'error';
 const isTrip = (l: LogEntry) => !!l.kind && TRIP_KINDS.includes(l.kind);
+const isVoice = (l: LogEntry) => l.kind === 'voice';
+const FILTERS: Record<Exclude<Filter, 'all'>, (l: LogEntry) => boolean> = { trips: isTrip, voice: isVoice, issues: isIssue };
 
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString([], { hour12: false });
 
@@ -63,7 +70,7 @@ export function EventLog({ title }: { title?: ReactNode }) {
   const floor = useRobot((s) => s.snapshot?.floor);
   const [filter, setFilter] = useState<Filter>('all');
   const issues = logs.filter(isIssue).length;
-  const shown = filter === 'all' ? logs : logs.filter(filter === 'trips' ? isTrip : isIssue);
+  const shown = filter === 'all' ? logs : logs.filter(FILTERS[filter]);
 
   return (
     <section className="flex flex-1 !shrink flex-col">
@@ -71,7 +78,7 @@ export function EventLog({ title }: { title?: ReactNode }) {
         {title ?? <h3 className="font-hand text-2xl leading-none text-ink">logbook</h3>}
         <div className="flex items-center gap-2">
           <div className="flex overflow-hidden rounded-[7px_10px_6px_9px] border-[1.5px] border-ink text-xs">
-            {(['all', 'trips', 'issues'] as const).map((f) => (
+            {(['all', 'trips', 'voice', 'issues'] as const).map((f) => (
               <button
                 key={f}
                 onClick={() => setFilter(f)}
@@ -108,7 +115,7 @@ export function EventLog({ title }: { title?: ReactNode }) {
           const jump = l.at && (l.floor === undefined || l.floor === floor);
           const body = (
             <>
-              <span className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full ${TONE[l.level]}`}>
+              <span className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full ${l.kind === 'voice' ? VOICE_TONE : TONE[l.level]}`}>
                 <Icon className="text-[14px]" />
               </span>
               <span className="min-w-0 flex-1 text-[13px] leading-snug text-ink">{l.message}</span>

@@ -77,7 +77,7 @@ Several teammates may each be using Claude Code at once. Sessions can't see each
 
 1. **Before starting a task**, pull `main` and check for existing work: open issues and their assignees, open and draft PRs, and recently pushed branches (`gh issue list`, `gh pr list`, `git fetch` then `git branch -r`). If someone else is already assigned, or a branch or PR covers the task, stop and tell the person instead of starting a duplicate.
 2. **Claim the task.** Make sure an issue exists and is assigned to the person, and suggest they also say so in the group chat.
-3. **One branch per task.** Push it and open a draft PR early, linking the issue (`Closes #N`), so teammates can see the work in progress.
+3. **Pushing straight to `main` is allowed.** When the person asks to push to `main`, do it: commit on `main`, `git pull --rebase origin main` (fix any conflicts), run the tests and build for the parts that changed (see Commands), and only then `git push`. Never force-push `main`. For bigger or riskier work, or when the person wants teammates to look first, use a branch instead: push it and open a draft PR early, linking the issue (`Closes #N`), so teammates can see the work in progress.
 4. **Keep PRs small and merge them soon.** Merge only when every check in `.github/workflows/checks.yml` is green; a red ✗ means fix first. After merging, delete the branch and pull `main`.
 5. **Never push to, rebase or delete a teammate's branch** without asking them.
 
