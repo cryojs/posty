@@ -9,7 +9,7 @@ setup(
     data_files=[
         ('share/ament_index/resource_index/packages', ['resource/hotelbot_slam']),
         ('share/hotelbot_slam', ['package.xml']),
-        ('share/hotelbot_slam/config', glob('config/*.yaml')),
+        ('share/hotelbot_slam/config', glob('config/*.yaml') + glob('config/*.rviz')),
         ('share/hotelbot_slam/launch', glob('launch/*.launch.py')),
     ],
     install_requires=['setuptools'],
