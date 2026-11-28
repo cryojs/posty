@@ -4,8 +4,8 @@ Map a floor (drive it by remote control from the control room):
     ros2 launch hotelbot_slam robot.launch.py mode:=mapping \\
         esp32_port:=$ESP32_PORT lidar_port:=$LIDAR_PORT
 Deliveries on the saved map:
-    ros2 launch hotelbot_slam robot.launch.py map:=$HOME/posty_maps/floor_1/map.yaml \\
-        alignment:=$HOME/posty_maps/floor_1/alignment.json esp32_port:=$ESP32_PORT lidar_port:=$LIDAR_PORT
+    ros2 launch hotelbot_slam robot.launch.py map:=$HOME/hotelbot_maps/floor_1/map.yaml \\
+        alignment:=$HOME/hotelbot_maps/floor_1/alignment.json esp32_port:=$ESP32_PORT lidar_port:=$LIDAR_PORT
 Or navigate on the floor-plan map itself (no SLAM map or alignment needed):
     ros2 launch hotelbot_slam robot.launch.py map:=<repo>/software/map/eng_lg.yaml ...
 
