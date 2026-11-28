@@ -1,5 +1,7 @@
 # Physical robot settings. MEASURE THESE on the real robot; odometry is only as
-# good as these numbers. The defaults are typical 6.5" hoverboard wheels.
+# good as these numbers. The defaults come from the hardware team's motor-mount
+# CAD (delivery-bot/models/motor-mount/parameters.json): 165 mm (6.5") wheels with
+# centres 230 mm either side of the middle. Their README marks these as unconfirmed.
 #
 # wheel_diameter_m: roll the robot exactly 5 m in a straight line, count wheel
 #   turns, diameter = 5 / (turns * pi).
@@ -12,6 +14,6 @@ wheel_odometry:
     serial_port: /dev/ttyUSB0      # the drive ESP32
     baud: 115200
     wheel_diameter_m: 0.165
-    track_width_m: 0.50
+    track_width_m: 0.46
     odom_frame: odom
     base_frame: base_link
