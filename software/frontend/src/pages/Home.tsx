@@ -1,57 +1,77 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BRAND } from '../brand';
-import { SiteHeader } from '../components/SiteChrome';
-import { HomeScene } from '../components/home/HomeScene';
+import { PaperCityScene } from '../components/city/PaperCity';
+import { RobotDoodle } from '../components/doodles';
 
-const ICON = 'h-7 w-7 sm:h-9 sm:w-9';
+/** Paper colours the letters are cut from, in turn. */
+const LETTER_COLORS = ['#d64534', '#2f5aa8', '#f2c14e', '#3f7d4e'];
 
-/** The control room is the one place the home page sends you. */
-const CONTROL_ROOM_ICON = (
-  <svg viewBox="0 0 32 32" className={ICON} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M4 8 L12 5 L20 8 L28 5 L28 24 L20 27 L12 24 L4 27 Z" />
-    <path d="M12 5 V24 M20 8 V27" />
-    <path d="M24 12 l0 .1" strokeWidth="5" className="text-mail-red" stroke="var(--color-mail-red)" />
-  </svg>
-);
+/** Each letter cut from a different colour of paper, set down a little crooked. */
+function PaperLetters({ text, className = '' }: { text: string; className?: string }) {
+  let n = 0;
+  return (
+    <span className={`paper-letters ${className}`} aria-label={text}>
+      {[...text].map((ch, i) => {
+        if (ch === ' ') return <span key={i}>&nbsp;</span>;
+        const k = n++;
+        return (
+          <span
+            key={i}
+            aria-hidden
+            style={{ color: LETTER_COLORS[k % LETTER_COLORS.length], rotate: `${k % 2 ? 3 : -3}deg`, translate: `0 ${k % 3 === 1 ? -0.04 : 0}em` }}
+          >
+            {ch}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
 
+/** The posty bot logo as a paper sticker. */
+function PaperLogo() {
+  return (
+    <span className="paper-btn inline-flex -rotate-2 items-center gap-1.5 px-3 py-1.5">
+      <RobotDoodle className="h-8 w-9 -scale-x-100" />
+      <span className="text-2xl leading-none text-ink">{BRAND.short}</span>
+      <span className="mt-0.5 -rotate-6 rounded-md bg-mail-red px-1.5 text-xs font-bold uppercase tracking-wider text-card">bot</span>
+    </span>
+  );
+}
+
+/**
+ * The living paper city, with the logo, log in, the headline and the order button
+ * laid over it in papercraft lettering. The old home page is at /classic.
+ */
 export function Home() {
-  const [ready, setReady] = useState(false);
-  const show = `transition-all duration-700 ${ready ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'}`;
+  // fade in with CSS (no timers, so it works even while the city is busy loading)
+  const show = 'paper-in';
 
   return (
-    <div className="relative h-dvh overflow-hidden">
-      <div className="absolute inset-0">
-        <HomeScene onIntroDone={() => setReady(true)} />
-      </div>
+    <div className="relative h-dvh overflow-hidden bg-[#5b5854]">
+      <PaperCityScene className="absolute inset-0" />
 
-      <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 ${show}`}>
-        <SiteHeader />
-      </div>
+      <header className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 py-3 sm:px-6 ${show}`}>
+        <Link to="/" aria-label={`${BRAND.site} home`} className="pointer-events-auto">
+          <PaperLogo />
+        </Link>
+        <Link to="/login" className="paper-btn pointer-events-auto rotate-1 px-4 py-1.5 text-lg">
+          log in
+        </Link>
+      </header>
 
-      <div className={`pointer-events-none absolute inset-x-0 top-[13%] px-4 text-center ${show}`}>
-        {/* soft paper glow so the headline stays readable over the town */}
-        <div className="absolute left-1/2 top-1/2 -z-10 h-[220%] w-[min(760px,100%)] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(ellipse_at_center,var(--color-paper)_35%,transparent_70%)]" />
-        <h1 className="text-4xl font-extrabold tracking-tight [text-shadow:0_0_18px_var(--color-paper),0_0_6px_var(--color-paper),0_0_2px_var(--color-paper)] sm:text-6xl">meet {BRAND.name.toLowerCase()}.</h1>
-        <p className="mt-2 text-lg font-medium text-ink-soft [text-shadow:0_0_12px_var(--color-paper),0_0_4px_var(--color-paper),0_0_2px_var(--color-paper)] sm:text-xl">{BRAND.tagline}</p>
-      </div>
-
-      <nav
-        className={`pointer-events-none absolute inset-x-0 bottom-10 flex justify-center px-4 sm:bottom-14 ${show}`}
-        style={{ transitionDelay: ready ? '150ms' : '0ms' }}
-      >
+      <div className={`pointer-events-none absolute inset-x-0 top-[11%] z-10 flex flex-col items-center px-4 text-center ${show}`}>
+        <h1 className="text-5xl leading-tight sm:text-7xl">
+          <PaperLetters text={`meet ${BRAND.name.toLowerCase()}.`} />
+        </h1>
+        <p className="paper-letters mt-1 text-lg text-ink sm:text-2xl">{BRAND.tagline}</p>
         <Link
           to="/demo"
-          style={{ rotate: '-2deg' }}
-          className="stamp pointer-events-auto block w-[60%] max-w-[15rem] drop-shadow-[2px_4px_0_rgba(31,42,68,.3)] transition-transform hover:-translate-y-1.5 hover:rotate-0 focus-visible:-translate-y-1.5"
+          className="paper-btn paper-btn-red pointer-events-auto mt-7 -rotate-2 px-10 py-3 text-3xl sm:text-4xl"
         >
-          <span className="flex h-full flex-col items-center gap-1 border-2 border-ink/70 bg-card px-2 py-3 text-center sm:py-4">
-            <span className="text-mail-red">{CONTROL_ROOM_ICON}</span>
-            <span className="text-sm font-bold leading-tight sm:text-lg">control room</span>
-            <span className="hidden font-hand text-lg leading-none text-ink-soft sm:block">try the demo</span>
-          </span>
+          order
         </Link>
-      </nav>
+      </div>
     </div>
   );
 }

@@ -4,7 +4,9 @@ The robot's public name is **Posty Bot**, a little robot mail carrier. To rename
 
 The web app for the delivery robot (issue #9). Its pages:
 
-- `/` is the home page: a 3D scene where Posty Bot drops in, and three buttons (control room, how it works, the build).
+- `/` is the home page: a living white-paper model city (`src/components/city/`) under papercraft lettering: the logo, **log in**, "meet posty bot." and a big **order** button into the control room (`/demo`).
+- `/classic` is the old home page (paper town where Posty Bot drops in).
+- `/city` is the city on its own, as a test bench.
 - `/demo` is the public control room, running on a simulated robot. No login.
 - `/control` is the team control room behind a login. The temporary team password is `admin` (checked in the browser, see `src/auth.tsx`).
 - `/how` is how it works: a draft architecture diagram. Update the statuses in `src/pages/HowItWorks.tsx` as parts get built.

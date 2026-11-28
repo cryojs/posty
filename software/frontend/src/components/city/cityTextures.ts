@@ -68,7 +68,15 @@ export function faceTextures({ width, height, seed, lit = 0.15, shop = false, na
   const rand = rng(seed);
   g.fillStyle = PAPER;
   g.fillRect(0, 0, W, H);
-  grain(g, W, H, rand);
+  grain(g, W, H, rand, 0.055);
+  // card bows a little between its folds: slightly darker towards the edges
+  const bow = g.createLinearGradient(0, 0, W, 0);
+  bow.addColorStop(0, 'rgba(90,75,55,.07)');
+  bow.addColorStop(0.18, 'rgba(90,75,55,0)');
+  bow.addColorStop(0.82, 'rgba(90,75,55,0)');
+  bow.addColorStop(1, 'rgba(90,75,55,.07)');
+  g.fillStyle = bow;
+  g.fillRect(0, 0, W, H);
   ge.fillStyle = '#000';
   ge.fillRect(0, 0, W, H);
 
@@ -103,9 +111,12 @@ export function faceTextures({ width, height, seed, lit = 0.15, shop = false, na
       // recess: dark top-left edge, lighter inside
       g.fillStyle = on ? '#ffd994' : '#d3cfc6';
       g.fillRect(x, y, winW, winH);
-      g.fillStyle = 'rgba(70,60,50,.28)';
+      // cut-out window: shadowed top/left inside edge, lit cut edge of the card along the sill
+      g.fillStyle = 'rgba(70,60,50,.3)';
       g.fillRect(x, y, winW, 3);
       g.fillRect(x, y, 3, winH);
+      g.fillStyle = 'rgba(255,255,255,.85)';
+      g.fillRect(x, y + winH, winW, 2);
       if (on) {
         ge.fillStyle = '#fff';
         ge.fillRect(x + 2, y + 2, winW - 4, winH - 4);

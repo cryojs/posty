@@ -1,3 +1,4 @@
+import { Edges } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { type CSSProperties, type MutableRefObject, createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -8,14 +9,20 @@ import {
   BLOCK_EDGE,
   ROAD_END,
   ROAD_HALF,
+  STOP_LINE,
   type Vehicle,
+  type Crowd,
   type Walker,
+  ZEBRA_OUT,
+  crowdWalkers,
   greenFor,
+  makeCrowd,
   makeRoute,
   makeWalker,
   signalAt,
+  stepCrowd,
   stepVehicles,
-  stepWalker,
+  stepWalkers,
   vehiclePose,
 } from './traffic';
 
@@ -42,12 +49,22 @@ function rng(seed: number) {
 
 // ---------------------------------------------------------------- shared simulation state
 
-type Sim = { t: number; vehicles: Vehicle[]; walkers: Walker[]; posty: Walker; still: boolean };
+type Sim = { t: number; vehicles: Vehicle[]; crowd: Crowd; postys: Walker[]; rand: () => number; still: boolean };
 const SimContext = createContext<MutableRefObject<Sim> | null>(null);
 const useSim = () => useContext(SimContext)!;
 
+/** The Posty Bot fleet, in the brand colours. */
+const FLEET = [
+  { body: '#d64534', band: '#fbf7ee', base: '#1f2a44' },
+  { body: '#2f5aa8', band: '#ffe36e', base: '#1f2a44' },
+  { body: '#f2c14e', band: '#d64534', base: '#1f2a44' },
+];
+
+const everyone = (s: Sim) => [...crowdWalkers(s.crowd), ...s.postys];
+
 function makeSim(): Sim {
   const rand = rng(42);
+  // a couple of vehicles per lane, spaced well apart (nobody starts inside anybody)
   const vehicles: Vehicle[] = [];
   const add = (axis: 'x' | 'z', dir: 1 | -1, ps: number[], busAt = -1) =>
     ps.forEach((p, i) => {
@@ -55,23 +72,26 @@ function makeSim(): Sim {
       const cruise = bus ? 4.2 : 5 + rand() * 1.5;
       vehicles.push({ axis, dir, p, speed: cruise, cruise, length: bus ? 5.6 : 2.5 });
     });
-  add('x', 1, [-28, -18, -9, 14], 1);
-  add('x', -1, [-24, -13, 6, 22]);
-  add('z', 1, [-26, -14, 10], 2);
-  add('z', -1, [-30, -20, -10, 18], 0);
+  add('x', 1, [-26, -10], 0);
+  add('x', -1, [-22, 12]);
+  add('z', 1, [-28, -12]);
+  add('z', -1, [-24, 10], 1);
 
-  const walkers: Walker[] = [];
-  for (let i = 0; i < 30; i++) {
-    const w = makeWalker(makeRoute(rand, rand() < 0.5, Math.floor(rand() * 4)), 1.05 + rand() * 0.45);
-    // spread everyone out by letting them walk a while before the curtain goes up
-    const warm = 5 + rand() * 60;
-    for (let s = 0; s < warm; s += 0.2) stepWalker(w, s, 0.2);
-    walkers.push(w);
-  }
-  const posty = makeWalker(makeRoute(rng(7), true, 0), 1.0);
-  for (let s = 0; s < 3; s += 0.2) stepWalker(posty, s, 0.2);
-  for (let s = 0; s < 20; s += 1 / 10) stepVehicles(vehicles, s, 1 / 10);
-  return { t: 20, vehicles, walkers, posty, still: false };
+  // Posty Bots do their rounds (all the same way round, so they never meet head-on on a zebra);
+  // 5 to 7 passers-by walk in from the end of one road and out at the end of another.
+  const postys = FLEET.map((_, i) => makeWalker(makeRoute(rng(7 + i), true, i), 0.95, { lane: 0.3, radius: 0.6 }));
+  const crowd = makeCrowd(rand, 6, 5, 7, postys);
+  const sim: Sim = { t: 0, vehicles, crowd, postys, rand, still: false };
+  // let the town run a little before the curtain goes up
+  for (; sim.t < 20; sim.t += 1 / 20) step(sim, 1 / 20);
+  return sim;
+}
+
+function step(s: Sim, dt: number) {
+  const all = everyone(s);
+  stepVehicles(s.vehicles, s.t, dt, all);
+  stepWalkers(all, s.t, dt, s.vehicles);
+  stepCrowd(s.crowd, s.rand, dt, all);
 }
 
 function Simulation() {
@@ -79,11 +99,9 @@ function Simulation() {
   useFrame((_, dt) => {
     const s = sim.current;
     if (s.still) return;
-    const step = Math.min(dt, 1 / 20);
-    s.t += step;
-    stepVehicles(s.vehicles, s.t, step);
-    for (const w of s.walkers) stepWalker(w, s.t, step);
-    stepWalker(s.posty, s.t, step);
+    const d = Math.min(dt, 1 / 20);
+    s.t += d;
+    step(s, d);
   });
   return null;
 }
@@ -140,19 +158,22 @@ function Ground() {
   );
 }
 
+const ZEBRA_W = ZEBRA_OUT - ROAD_HALF - 0.4;
+const ZEBRA_MID = ROAD_HALF + 0.4 + ZEBRA_W / 2;
+
 /** Zebra crossings on all four arms, plus stop lines. */
 function Crossings() {
   const stripes: Array<{ x: number; z: number; w: number; d: number }> = [];
   for (const side of [1, -1]) {
     for (let k = -3; k <= 3; k++) {
-      // across the x-road (people walk along z) at x = ±4.8
-      stripes.push({ x: side * 4.8, z: k * 0.95, w: 1.5, d: 0.48 });
+      // across the x-road (people walk along z), from the kerb out to ZEBRA_OUT
+      stripes.push({ x: side * ZEBRA_MID, z: k * 0.95, w: ZEBRA_W, d: 0.48 });
       // across the z-road
-      stripes.push({ x: k * 0.95, z: side * 4.8, w: 0.48, d: 1.5 });
+      stripes.push({ x: k * 0.95, z: side * ZEBRA_MID, w: 0.48, d: ZEBRA_W });
     }
     // stop lines across the incoming lane (traffic keeps right)
-    stripes.push({ x: -side * 6.1, z: -side * 1.75, w: 0.25, d: 3.3 });
-    stripes.push({ x: side * 1.75, z: -side * 6.1, w: 3.3, d: 0.25 });
+    stripes.push({ x: -side * (STOP_LINE + 0.1), z: -side * 1.75, w: 0.25, d: 3.3 });
+    stripes.push({ x: side * 1.75, z: -side * (STOP_LINE + 0.1), w: 3.3, d: 0.25 });
   }
   return (
     <group>
@@ -180,6 +201,15 @@ function face(width: number, height: number, seed: number, shop: boolean, narrow
     faceCache.set(key, f);
   }
   return f;
+}
+
+/** Each building is cut from a slightly different sheet of off-white card. */
+const TONES = ['#f8f6f1', '#f6f1e7', '#f3eee4', '#faf8f3', '#f1ebdf', '#f7f3ea'];
+const Tone = createContext(PAPER);
+
+/** Fold lines: a soft pencil-grey crease along every edge, like scored card. */
+function Crease() {
+  return <Edges color="#a59c8c" threshold={15} lineWidth={1.3} />;
 }
 
 /** A box of folded card with printed windows on its four sides. `y0` is its base. */
@@ -219,8 +249,10 @@ function CardBox({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [w, d, h, seed, narrow, lit, cap, shopFaces.join()],
   );
+  const tone = useContext(Tone);
   const side = (i: number, slot: number) => (
     <meshStandardMaterial
+      color={tone}
       key={slot}
       attach={`material-${slot}`}
       map={faces[i].map}
@@ -235,19 +267,22 @@ function CardBox({
       <boxGeometry args={[w, h, d]} />
       {side(0, 0)}
       {side(1, 1)}
-      <meshStandardMaterial attach="material-2" color={PAPER} roughness={1} />
-      <meshStandardMaterial attach="material-3" color={PAPER} roughness={1} />
+      <meshStandardMaterial attach="material-2" color={tone} roughness={1} />
+      <meshStandardMaterial attach="material-3" color={tone} roughness={1} />
       {side(2, 4)}
       {side(3, 5)}
+      <Crease />
     </mesh>
   );
 }
 
 function Slab({ cx, cz, w, d, y, t = 0.25 }: { cx: number; cz: number; w: number; d: number; y: number; t?: number }) {
+  const tone = useContext(Tone);
   return (
     <mesh position={[cx, y + t / 2, cz]} castShadow receiveShadow>
       <boxGeometry args={[w, t, d]} />
-      <meshStandardMaterial color={PAPER} roughness={1} />
+      <meshStandardMaterial color={tone} roughness={1} />
+      <Crease />
     </mesh>
   );
 }
@@ -258,8 +293,24 @@ function roadFaces(s: Spec): boolean[] {
   return [near(s.x + s.w / 2, 1), near(s.x - s.w / 2, -1), near(s.z + s.d / 2, 1), near(s.z - s.d / 2, -1)];
 }
 
+/** A building, cut from its own sheet of card and set down by hand (a hair off square). */
 function Building({ s }: { s: Spec }) {
   const shops = roadFaces(s);
+  const rand = rng(s.seed + 99);
+  const yaw = (rand() - 0.5) * 0.035;
+  const tone = TONES[Math.floor(rand() * TONES.length)];
+  return (
+    <Tone.Provider value={tone}>
+      <group position={[s.x, 0, s.z]} rotation-y={yaw}>
+        <BuildingBody s={{ ...s, x: 0, z: 0 }} shops={shops} />
+      </group>
+    </Tone.Provider>
+  );
+}
+
+/** The building itself, in its own frame (centred on the origin). */
+function BuildingBody({ s, shops }: { s: Spec; shops: boolean[] }) {
+  const tone = useContext(Tone);
   const { x, z, w, d, h, seed } = s;
   const rooftop = rng(seed)();
   switch (s.kind) {
@@ -282,7 +333,8 @@ function Building({ s }: { s: Spec }) {
           <group position={[x, h + 0.18 + r / 2, z]} rotation={alongX ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0]}>
             <mesh rotation-y={alongX ? Math.PI / 2 : Math.PI} castShadow receiveShadow>
               <cylinderGeometry args={[r, r, (alongX ? w : d) + 0.3, 3, 1]} />
-              <meshStandardMaterial color={PAPER} roughness={1} flatShading />
+              <meshStandardMaterial color={tone} roughness={1} flatShading />
+              <Crease />
             </mesh>
           </group>
         </group>
@@ -301,7 +353,7 @@ function Building({ s }: { s: Spec }) {
           <CardBox cx={x} cz={z} w={w * 0.48} d={d * 0.48} h={h3} y0={h1 + h2 + 0.68} seed={seed + 9} narrow lit={0.35} cap={0.2} />
           <mesh position={[x, h1 + h2 + h3 + 0.68 + 0.9, z]} castShadow>
             <cylinderGeometry args={[0.02, 0.06, 1.8, 6]} />
-            <meshStandardMaterial color={PAPER} roughness={1} />
+            <meshStandardMaterial color={tone} roughness={1} />
           </mesh>
         </group>
       );
@@ -316,7 +368,8 @@ function Building({ s }: { s: Spec }) {
           <CardBox cx={x} cz={z} w={w * 0.72} d={d * 0.72} h={h * 0.1} y0={body + 0.43} seed={seed + 3} narrow lit={0.4} cap={0.15} />
           <mesh position={[x, body + h * 0.1 + 0.43 + spire / 2, z]} rotation-y={Math.PI / 4} castShadow>
             <coneGeometry args={[(Math.min(w, d) * 0.72) / Math.SQRT2, spire, 4]} />
-            <meshStandardMaterial color={PAPER} roughness={1} flatShading />
+            <meshStandardMaterial color={tone} roughness={1} flatShading />
+              <Crease />
           </mesh>
         </group>
       );
@@ -330,7 +383,7 @@ function Building({ s }: { s: Spec }) {
             // water tank on legs
             <mesh position={[x + w * 0.2, h + 0.43 + 0.6, z - d * 0.15]} castShadow>
               <cylinderGeometry args={[0.5, 0.5, 1.0, 10]} />
-              <meshStandardMaterial color={PAPER} roughness={1} />
+              <meshStandardMaterial color={tone} roughness={1} />
             </mesh>
           ) : (
             <Slab cx={x - w * 0.15} cz={z + d * 0.1} w={w * 0.4} d={d * 0.35} y={h + 0.43} t={0.7} />
@@ -424,8 +477,9 @@ function Lamps({ glow }: { glow: THREE.Texture }) {
     for (const s of [9.5, 17.5, 25.5, 33]) {
       for (const sign of [1, -1]) {
         for (const side of [1, -1]) {
-          out.push({ x: sign * s, z: side * (ROAD_HALF + 0.45), r: side > 0 ? Math.PI / 2 : -Math.PI / 2 });
-          out.push({ x: side * (ROAD_HALF + 0.45), z: sign * s, r: side > 0 ? Math.PI : 0 });
+          // right at the kerb, clear of where people walk
+          out.push({ x: sign * s, z: side * (ROAD_HALF + 0.22), r: side > 0 ? Math.PI / 2 : -Math.PI / 2 });
+          out.push({ x: side * (ROAD_HALF + 0.22), z: sign * s, r: side > 0 ? Math.PI : 0 });
         }
       }
     }
@@ -508,7 +562,7 @@ function TrafficLights() {
   return (
     <>
       {corners.map(([sx, sz]) => (
-        <group key={`${sx}${sz}`} position={[sx * (ROAD_HALF + 0.35), 0.18, sz * (ROAD_HALF + 0.35)]}>
+        <group key={`${sx}${sz}`} position={[sx * (ROAD_HALF + 0.2), 0.18, sz * (ROAD_HALF + 0.2)]}>
           <mesh position={[0, 1.6, 0]} castShadow>
             <cylinderGeometry args={[0.06, 0.07, 3.2, 6]} />
             <meshStandardMaterial color={PAPER} roughness={1} />
@@ -656,13 +710,17 @@ const HEAD = new THREE.IcosahedronGeometry(0.14, 0);
 const LIMB = new THREE.BoxGeometry(0.1, 0.62, 0.11);
 const ARM = new THREE.BoxGeometry(0.08, 0.5, 0.08);
 
-function Person({ w, tone }: { w: Walker; tone: string }) {
+/** A paper person. `get` returns who they are this frame (null: nobody in this slot right now). */
+function Person({ get, tone }: { get: () => Walker | null; tone: string }) {
   const g = useRef<THREE.Group>(null);
   const legs = [useRef<THREE.Group>(null), useRef<THREE.Group>(null)];
   const arms = [useRef<THREE.Group>(null), useRef<THREE.Group>(null)];
   useFrame(() => {
     const o = g.current;
     if (!o) return;
+    const w = get();
+    o.visible = !!w && !w.done;
+    if (!w) return;
     o.position.set(w.x, 0.18, w.z);
     o.rotation.y = w.heading;
     const swing = w.waiting ? 0 : Math.sin(w.stride * 4.2) * 0.5;
@@ -701,30 +759,50 @@ function Person({ w, tone }: { w: Walker; tone: string }) {
 
 function Bystander({ x, z, rot, seed }: { x: number; z: number; rot: number; seed: number }) {
   // a still walker: standing, chatting or shopping
-  const w = useMemo<Walker>(() => ({ legs: [{ to: [x, z], cross: false }], leg: 0, x, z, speed: 0, heading: rot, stride: 0, waiting: true }), [x, z, rot]);
-  return <Person w={w} tone={seed % 3 ? PAPER : '#ebe5d8'} />;
+  const w = useMemo<Walker>(() => ({ ...makeWalker([{ to: [x, z], cross: false }], 0), heading: rot, waiting: true }), [x, z, rot]);
+  return <Person get={() => w} tone={seed % 3 ? PAPER : '#ebe5d8'} />;
 }
 
-function Posty() {
+function Postys() {
   const sim = useSim();
-  const g = useRef<THREE.Group>(null);
+  const refs = useRef<Array<THREE.Group | null>>([]);
   useFrame((state) => {
-    const o = g.current;
-    if (!o) return;
-    const w = sim.current.posty;
-    o.position.set(w.x, 0.18 + (w.waiting ? 0 : Math.abs(Math.sin(state.clock.elapsedTime * 9)) * 0.02), w.z);
-    o.rotation.y = w.heading;
+    sim.current.postys.forEach((w, i) => {
+      const o = refs.current[i];
+      if (!o) return;
+      o.position.set(w.x, 0.18 + (w.waiting ? 0 : Math.abs(Math.sin(state.clock.elapsedTime * 9 + i)) * 0.02), w.z);
+      o.rotation.y = w.heading;
+    });
   });
   return (
-    <group ref={g} scale={2}>
-      <RobotModel status="navigating" />
-    </group>
+    <>
+      {FLEET.map((c, i) => (
+        <group key={i} ref={(o) => (refs.current[i] = o)} scale={2}>
+          <RobotModel status="navigating" colors={c} />
+        </group>
+      ))}
+    </>
   );
 }
 
-/** Origami birds wheeling over the rooftops. */
+/**
+ * Origami birds flying down the street canyons, above the roads. Nothing is built
+ * over a road, so they can't fly into a building, and they stay well above the
+ * lamps, traffic lights and buses.
+ */
 function Birds() {
-  const birds = useMemo(() => Array.from({ length: 5 }, (_, i) => ({ r: 10 + i * 3.5, y: 20 + (i % 3) * 3, speed: 0.12 + i * 0.02, phase: i * 1.7 })), []);
+  const birds = useMemo(() => {
+    const rand = rng(17);
+    return Array.from({ length: 7 }, (_, i) => ({
+      axis: (i % 2 === 0 ? 'x' : 'z') as 'x' | 'z',
+      dir: rand() < 0.5 ? 1 : -1,
+      lateral: (rand() - 0.5) * 3.5, // stays within the road's width
+      y: 9 + rand() * 6,
+      speed: 3 + rand() * 2,
+      start: rand() * BASE * 2,
+      phase: rand() * 10,
+    }));
+  }, []);
   const refs = useRef<Array<THREE.Group | null>>([]);
   const wings = useRef<Array<THREE.Group | null>>([]);
   useFrame((state) => {
@@ -732,34 +810,45 @@ function Birds() {
     birds.forEach((b, i) => {
       const o = refs.current[i];
       if (!o) return;
-      const a = t * b.speed + b.phase;
-      o.position.set(Math.cos(a) * b.r, b.y + Math.sin(t * 0.7 + i) * 0.6, Math.sin(a) * b.r);
-      o.rotation.y = -a - Math.PI / 2;
-      const flap = Math.sin(t * 6 + i * 2) * 0.6;
-      wings.current[i * 2]?.rotation.set(flap, 0, 0);
-      wings.current[i * 2 + 1]?.rotation.set(-flap, 0, 0);
+      const along = (((b.start + t * b.speed) % (BASE * 2)) - BASE) * b.dir;
+      const weave = Math.sin(t * 0.8 + b.phase) * 0.8;
+      const across = b.lateral + weave;
+      if (b.axis === 'x') o.position.set(along, b.y + Math.sin(t * 1.3 + b.phase) * 0.5, across);
+      else o.position.set(across, b.y + Math.sin(t * 1.3 + b.phase) * 0.5, along);
+      // nose (+z in the wing geometry) along the direction of flight
+      o.rotation.y = b.axis === 'x' ? (b.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : b.dir > 0 ? 0 : Math.PI;
+      // fade out over the edge of the board instead of popping
+      o.visible = Math.abs(along) < BASE - 1;
+      const flap = Math.sin(t * 7 + i * 2) * 0.6;
+      wings.current[i * 2]?.rotation.set(0, 0, flap);
+      wings.current[i * 2 + 1]?.rotation.set(0, 0, -flap);
     });
   });
+  // one wing: a paper triangle from the body out to the tip
   const wing = useMemo(() => {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.35, 0, 0, 0.35, 0, 0, 0, 0, 0.9], 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.35, 0, 0, -0.25, 0.8, 0.05, -0.05], 3));
     g.computeVertexNormals();
     return g;
   }, []);
   return (
     <>
       {birds.map((_, i) => (
-        <group key={i} ref={(o) => (refs.current[i] = o)}>
+        <group key={i} ref={(o) => (refs.current[i] = o)} scale={1.2}>
           <group ref={(o) => (wings.current[i * 2] = o)}>
-            <mesh geometry={wing}>
-              <meshStandardMaterial color={PAPER} side={THREE.DoubleSide} flatShading />
+            <mesh geometry={wing} castShadow>
+              <meshStandardMaterial color={PAPER} side={THREE.DoubleSide} flatShading roughness={1} />
             </mesh>
           </group>
-          <group ref={(o) => (wings.current[i * 2 + 1] = o)} rotation-y={Math.PI}>
-            <mesh geometry={wing}>
-              <meshStandardMaterial color={PAPER} side={THREE.DoubleSide} flatShading />
+          <group ref={(o) => (wings.current[i * 2 + 1] = o)} scale={[-1, 1, 1]}>
+            <mesh geometry={wing} castShadow>
+              <meshStandardMaterial color={PAPER} side={THREE.DoubleSide} flatShading roughness={1} />
             </mesh>
           </group>
+          <mesh position={[0, -0.02, 0.05]} rotation-x={Math.PI / 2}>
+            <coneGeometry args={[0.07, 0.6, 4]} />
+            <meshStandardMaterial color={PAPER_SHADE} flatShading roughness={1} />
+          </mesh>
         </group>
       ))}
     </>
@@ -800,7 +889,7 @@ function City({ still }: { still: boolean }) {
     const rand = rng(3);
     return {
       cars: sim.current.vehicles.map((v) => (v.length > 4 ? PAPER : ['#f4f1ea', '#ebe5d8', '#f4f1ea', '#e2dccf'][Math.floor(rand() * 4)])),
-      people: sim.current.walkers.map(() => (rand() < 0.7 ? PAPER : '#ebe5d8')),
+      people: sim.current.crowd.slots.map(() => (rand() < 0.7 ? PAPER : '#ebe5d8')),
     };
   }, []);
   useEffect(() => () => faceCache.forEach((f) => (f.map.dispose(), f.emissive.dispose())), []);
@@ -824,19 +913,19 @@ function City({ still }: { still: boolean }) {
       <Bystander x={12.5} z={11.6} rot={Math.PI * 0.75} seed={3} />
       <Bystander x={12.0} z={12.4} rot={-Math.PI / 4} seed={4} />
       {[
-        [13.5, 5.6],
-        [21, 5.6],
-        [5.6, 13.5],
-        [5.6, 21],
-        [-13.5, 5.6],
-        [-21, 5.6],
-        [-5.6, 13.5],
-        [-5.6, 21],
-        [13.5, -5.6],
-        [21, -5.6],
-        [-13.5, -5.6],
-        [5.6, -13.5],
-        [-5.6, -21],
+        [13.5, 6.0],
+        [21, 6.0],
+        [6.0, 13.5],
+        [6.0, 21],
+        [-13.5, 6.0],
+        [-21, 6.0],
+        [-6.0, 13.5],
+        [-6.0, 21],
+        [13.5, -6.0],
+        [21, -6.0],
+        [-13.5, -6.0],
+        [6.0, -13.5],
+        [-6.0, -21],
         [13, 13],
         [16, 14.5],
         [14.5, 17.5],
@@ -847,10 +936,10 @@ function City({ still }: { still: boolean }) {
       {sim.current.vehicles.map((v, i) => (
         <Car key={i} v={v} tone={tones.cars[i]} />
       ))}
-      {sim.current.walkers.map((w, i) => (
-        <Person key={i} w={w} tone={tones.people[i]} />
+      {sim.current.crowd.slots.map((_, i) => (
+        <Person key={i} get={() => sim.current.crowd.slots[i]} tone={tones.people[i]} />
       ))}
-      <Posty />
+      <Postys />
       <Birds />
     </SimContext.Provider>
   );
