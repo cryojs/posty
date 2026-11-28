@@ -1,5 +1,8 @@
 """Named places on the floor (software/map/destinations.json) and how to match what people say.
 
+Landmarks saved in the control room on the robot's own SLAM map (web_bridge,
+/web/landmarks) join them, and win when a name matches both.
+
 Speech comes out as "Room B.", "the north lobby", "room bee"... This turns it
 into one of the destination keys, and converts between floor-plan coordinates
 (what destinations.json and the control room use) and the robot's map, using
@@ -21,8 +24,14 @@ LETTERS = {'ay': 'a', 'bee': 'b', 'be': 'b', 'see': 'c', 'sea': 'c', 'dee': 'd',
 FILLER = {'the', 'to', 'please', 'posty'}
 
 
+LANDMARK = 'landmark_'  # key prefix for landmarks, so they never clash with a room's key
+_LABELS = {}  # landmark key -> its name as typed in the control room ("Whiteboard")
+
+
 def spoken(key):
     """'room_b' -> 'Room B', how a place is said back to people."""
+    if key in _LABELS:
+        return _LABELS[key]
     return ' '.join(w.upper() if len(w) == 1 else w.capitalize() for w in key.split('_'))
 
 
@@ -34,16 +43,40 @@ def normalize(text):
 class Places:
     def __init__(self, path=DESTINATIONS):
         data = json.loads(Path(path).read_text())
-        self.points = {key: (d['x_m'], d['y_m']) for key, d in data['destinations'].items()}
+        self.rooms = {key: (d['x_m'], d['y_m']) for key, d in data['destinations'].items()}
+        self.points = dict(self.rooms)
+        self.landmark_json = None
+
+    def set_landmarks(self, landmarks, alignment):
+        """Landmarks from /web/landmarks (robot map meters) -> places on the floor plan, listed first."""
+        points = {}
+        for item in landmarks:
+            try:
+                key = LANDMARK + str(item['id'])
+                points[key] = alignment.to_plan(float(item['x']), float(item['y']))
+                _LABELS[key] = str(item['name'])
+            except (KeyError, TypeError, ValueError):
+                continue  # one bad entry shouldn't hide the rest
+        self.points = {**points, **self.rooms}
+
+    def landmarks(self):
+        return [key for key in self.points if key.startswith(LANDMARK)]
 
     def names(self):
         return [spoken(key) for key in self.points]
 
+    def _by_words(self):
+        """normalized name -> key; landmarks win over rooms with the same name."""
+        words = {}
+        for key in self.points:
+            words.setdefault(normalize(spoken(key)) or key.replace('_', ' '), key)
+        return words
+
     def find(self, said):
         """What someone said -> a destination key. Raises ValueError with the options."""
         text = normalize(said)
-        by_words = {key.replace('_', ' '): key for key in self.points}
-        key = ALIASES.get(text) or by_words.get(text)
+        by_words = self._by_words()
+        key = by_words.get(text) or ALIASES.get(text)
         if not key:
             close = difflib.get_close_matches(text, list(by_words), n=1, cutoff=0.6)
             key = by_words[close[0]] if close else None
@@ -55,7 +88,7 @@ class Places:
     def named_in(self, said):
         """The place named somewhere in a sentence ("move to room b now"), or None. No guessing."""
         text = f' {normalize(said)} '
-        by_words = sorted(((key.replace('_', ' '), key) for key in self.points), key=lambda w: -len(w[0]))
+        by_words = sorted(self._by_words().items(), key=lambda w: -len(w[0]))
         for words, key in by_words:
             if f' {words} ' in text:
                 return key
