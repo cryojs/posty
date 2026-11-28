@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string;
   /** The project's public anon/publishable key (safe in the browser) */
   readonly VITE_SUPABASE_ANON_KEY?: string;
+  /** Same as VITE_SUPABASE_ANON_KEY, under the name Supabase's Connect panel uses */
+  readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string;
 }
 
 interface ImportMeta {
