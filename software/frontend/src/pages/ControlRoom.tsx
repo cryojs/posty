@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { setLoggedIn } from '../auth';
+import { logOut } from '../auth';
 import { BRAND } from '../brand';
 import { Launch } from '../components/Launch';
 import { Logo } from '../components/doodles';
@@ -211,8 +211,8 @@ export function ControlRoom({ demo }: { demo: boolean }) {
           ) : (
             <button
               onClick={() => {
-                setLoggedIn(false);
                 navigate('/');
+                void logOut();
               }}
               className="font-hand text-xl text-ink-soft hover:text-ink"
             >
