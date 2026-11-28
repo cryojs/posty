@@ -8,7 +8,10 @@ import { createRosbridgeClient } from './RosbridgeRobotClient';
 import { SimRobotClient } from './SimRobotClient';
 import type { Goal, LogEntry, Point2D, RobotSnapshot } from './types';
 
-export type ClickMode = 'navigate' | 'obstacle';
+/** what a click on the map does: plan a trip, drop a box (demo), or say where the robot is */
+export type ClickMode = 'navigate' | 'obstacle' | 'pose';
+/** the sidebar's two jobs: send deliveries, or drive by remote control */
+export type Panel = 'deliver' | 'drive';
 
 /** What the maps draw. */
 export interface Layers {
@@ -40,6 +43,10 @@ interface RobotStore {
   pendingGoal: Goal | null;
   previewPath: Point2D[] | null;
   clickMode: ClickMode;
+  /** in 'pose' mode: where the robot is, waiting for a second click for the way it faces */
+  poseAnchor: Point2D | null;
+  panel: Panel;
+  setPanel(panel: Panel): void;
   error: string | null;
   layers: Layers;
   simSpeed: number;
@@ -92,6 +99,8 @@ export const useRobot = create<RobotStore>((set, get) => {
     pendingGoal: null,
     previewPath: null,
     clickMode: 'navigate',
+    poseAnchor: null,
+    panel: 'deliver',
     error: null,
     layers: { plan: true, lidar: true },
     demo: false,
@@ -151,6 +160,8 @@ export const useRobot = create<RobotStore>((set, get) => {
         lidarMaps: new Map(),
         demo,
         clickMode: 'navigate',
+        poseAnchor: null,
+        panel: 'deliver',
         // the team control room drives in real time, always
         simSpeed: demo ? get().simSpeed : 1,
       });
@@ -198,14 +209,26 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
 
     setClickMode(clickMode) {
-      set({ clickMode });
+      set({ clickMode, poseAnchor: null });
+    },
+
+    setPanel(panel) {
+      set({ panel });
     },
 
     mapClick(p) {
-      const { clickMode, client, snapshot, demo } = get();
+      const { clickMode, client, snapshot, demo, poseAnchor } = get();
       if (!client) return;
       if (clickMode === 'obstacle' && demo) client.addObstacle?.(p);
-      else get().pickGoal({ position: p, floor: snapshot?.floor });
+      else if (clickMode === 'pose') {
+        // first click: where the robot stands; second click: a point it is facing
+        if (!poseAnchor) set({ poseAnchor: p });
+        else {
+          const theta = Math.atan2(p.y - poseAnchor.y, p.x - poseAnchor.x);
+          client.setPose?.({ ...poseAnchor, theta });
+          set({ clickMode: 'navigate', poseAnchor: null });
+        }
+      } else get().pickGoal({ position: p, floor: snapshot?.floor });
     },
 
     setLayer(layer, on) {

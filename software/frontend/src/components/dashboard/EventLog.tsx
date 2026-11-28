@@ -1,4 +1,4 @@
-import { type ComponentType, type SVGProps, useState } from 'react';
+import { type ComponentType, type ReactNode, type SVGProps, useState } from 'react';
 import { useRobot } from '../../robot/store';
 import type { LogEntry, LogKind, LogLevel } from '../../robot/types';
 import {
@@ -56,7 +56,7 @@ const isTrip = (l: LogEntry) => !!l.kind && TRIP_KINDS.includes(l.kind);
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString([], { hour12: false });
 
 /** What the robot has been up to, newest first. Entries with a place jump the map there. */
-export function EventLog() {
+export function EventLog({ title }: { title?: ReactNode }) {
   const logs = useRobot((s) => s.logs);
   const clearLogs = useRobot((s) => s.clearLogs);
   const focusOn = useRobot((s) => s.focusOn);
@@ -66,9 +66,9 @@ export function EventLog() {
   const shown = filter === 'all' ? logs : logs.filter(filter === 'trips' ? isTrip : isIssue);
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
+    <section className="flex min-h-0 flex-1 !shrink flex-col">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-hand text-2xl leading-none text-ink">logbook</h3>
+        {title ?? <h3 className="font-hand text-2xl leading-none text-ink">logbook</h3>}
         <div className="flex items-center gap-2">
           <div className="flex overflow-hidden rounded-[7px_10px_6px_9px] border-[1.5px] border-ink text-xs">
             {(['all', 'trips', 'issues'] as const).map((f) => (

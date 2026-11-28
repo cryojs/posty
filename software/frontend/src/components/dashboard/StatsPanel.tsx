@@ -10,64 +10,55 @@ const TONE: Record<string, string> = {
   red: 'border-mail-red text-mail-red',
 };
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Battery({ level }: { level: number }) {
+  const pct = Math.round(level * 100);
+  const color = pct > 30 ? 'bg-stamp-green' : pct > 15 ? 'bg-[#e0a43a]' : 'bg-mail-red';
   return (
-    <div className="sketch-soft bg-card px-3 py-1.5">
-      <div className="font-hand text-lg leading-none text-ink-soft">{label}</div>
-      <div className="mt-0.5 font-mono text-lg font-bold tabular-nums text-ink">{value}</div>
-    </div>
+    <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-soft" title={`battery ${pct}%`}>
+      <span className="flex items-center">
+        <span className="h-2.5 w-6 rounded-[2px] border-[1.5px] border-ink p-px">
+          <span className={`block h-full rounded-[1px] ${color}`} style={{ width: `${pct}%` }} />
+        </span>
+        <span className="h-1.5 w-0.5 rounded-r-sm bg-ink" />
+      </span>
+      {pct}%
+    </span>
   );
 }
 
+/** One glance: what the robot is doing, where it's going, and the numbers that matter right now. */
 export function StatsPanel() {
   const s = useRobot((st) => st.snapshot);
   // ETAs come in sim seconds; show wall-clock time when the demo runs fast
   const speedUp = useRobot((st) => (st.demo ? st.simSpeed : 1));
   if (!s) return null;
   const st = STATUS_COPY[s.status];
-  const batteryPct = Math.round((s.battery ?? 0) * 100);
   const moving = s.status === 'navigating';
+  const name = BRAND.name.toLowerCase();
+
+  const details = moving
+    ? [fmtMeters(s.distanceRemaining) + ' left', s.eta == null ? null : `~${fmtDuration(s.eta / speedUp)}`, `${s.speed.toFixed(2)} m/s`]
+    : s.status === 'driving'
+      ? [`${s.speed.toFixed(2)} m/s`]
+      : [];
 
   return (
-    <section className="space-y-2">
+    <section className="space-y-1">
       <div className="flex items-center justify-between gap-2">
-        {/* status as a rubber stamp */}
         <span
-          className={`-rotate-2 border-[2.5px] px-2 py-0.5 font-mono text-sm font-bold uppercase tracking-wider ${TONE[st.tone]} rounded-[4px_7px_5px_6px] opacity-90`}
+          className={`-rotate-2 shrink-0 rounded-[4px_7px_5px_6px] border-[2.5px] px-2 py-0.5 font-mono text-sm font-bold uppercase tracking-wider opacity-90 ${TONE[st.tone]}`}
         >
           {st.label}
         </span>
+        {s.battery != null && <Battery level={s.battery} />}
+      </div>
+      <div className="flex items-baseline justify-between gap-2">
         <span className="truncate font-hand text-xl text-ink-soft">
-          {s.goal ? `→ ${s.goal.label ?? 'that spot'}` : `${BRAND.name.toLowerCase()} is free`}
+          {s.goal ? `→ ${s.goal.label ?? 'that spot'}` : s.status === 'driving' ? `you're driving ${name}` : `${name} is free`}
         </span>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Stat label="arrives in" value={moving ? fmtDuration(s.eta == null ? null : s.eta / speedUp) : '—'} />
-        <Stat label="distance left" value={moving ? fmtMeters(s.distanceRemaining) : '—'} />
-        <Stat label="speed" value={`${s.speed.toFixed(2)} m/s`} />
-        <Stat label="on the road for" value={s.goal ? fmtDuration(s.elapsed) : '—'} />
-      </div>
-      <div className="sketch-soft bg-card px-3 py-2">
-        <div className="flex items-baseline justify-between">
-          <span className="font-hand text-lg leading-none text-ink-soft">battery</span>
-          <span className="font-mono text-sm font-bold">{batteryPct}%</span>
-        </div>
-        {/* battery as a little drawn cell */}
-        <div className="mt-1 flex items-center">
-          <div className="h-3.5 flex-1 rounded-[3px] border-2 border-ink p-[2px]">
-            <div
-              className={`h-full rounded-[1px] ${batteryPct > 30 ? 'bg-stamp-green' : batteryPct > 15 ? 'bg-[#e0a43a]' : 'bg-mail-red'}`}
-              style={{ width: `${batteryPct}%` }}
-            />
-          </div>
-          <div className="h-2 w-1 rounded-r-sm bg-ink" />
-        </div>
-        <div className="mt-1.5 flex justify-between font-mono text-[11px] text-ink-soft">
-          <span>
-            x {s.pose.x.toFixed(2)} y {s.pose.y.toFixed(2)} θ {((Math.round((s.pose.theta * 180) / Math.PI) % 360) + 360) % 360}°
-          </span>
-          <span>odo {fmtMeters(s.odometer)}</span>
-        </div>
+        {details.length > 0 && (
+          <span className="shrink-0 font-mono text-xs tabular-nums text-ink">{details.filter(Boolean).join(' · ')}</span>
+        )}
       </div>
     </section>
   );
