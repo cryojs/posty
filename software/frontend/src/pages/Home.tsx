@@ -1,57 +1,88 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { isLoggedIn } from '../auth';
 import { BRAND } from '../brand';
-import { SiteHeader } from '../components/SiteChrome';
-import { HomeScene } from '../components/home/HomeScene';
+import { PaperCityScene } from '../components/city/PaperCity';
+import { RobotDoodle } from '../components/doodles';
+import { LandingGlobe } from '../components/locate/LandingGlobe';
 
-const ICON = 'h-7 w-7 sm:h-9 sm:w-9';
+/** The posty logo as a paper sticker. */
+function PaperLogo() {
+  return (
+    <span className="paper-btn inline-flex -rotate-2 items-center gap-1.5 px-3 py-1.5">
+      <RobotDoodle className="h-8 w-9 -scale-x-100" />
+      <span className="text-2xl leading-none text-ink">{BRAND.short}</span>
+    </span>
+  );
+}
 
-/** The control room is the one place the home page sends you. */
-const CONTROL_ROOM_ICON = (
-  <svg viewBox="0 0 32 32" className={ICON} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M4 8 L12 5 L20 8 L28 5 L28 24 L20 27 L12 24 L4 27 Z" />
-    <path d="M12 5 V24 M20 8 V27" />
-    <path d="M24 12 l0 .1" strokeWidth="5" className="text-mail-red" stroke="var(--color-mail-red)" />
-  </svg>
-);
+/** Letters cut from white card, each set down by hand (a hair crooked). */
+function CutLetters({ text }: { text: string }) {
+  return (
+    <span className="paper-cut" aria-label={text}>
+      {[...text].map((ch, i) =>
+        ch === ' ' ? (
+          <span key={i}>&nbsp;</span>
+        ) : (
+          <span key={i} aria-hidden style={{ rotate: `${[-1.2, 0.8, -0.4, 1.1, -0.9, 0.5][i % 6]}deg` }}>
+            {ch}
+          </span>
+        ),
+      )}
+    </span>
+  );
+}
 
+/**
+ * The living paper city. Order pulls the camera up and away to the globe, finds you,
+ * finds the nearest Posty and zooms all the way into the control room (LandingGlobe,
+ * then PlanLanding in the control room). The old home page is at /classic.
+ */
 export function Home() {
-  const [ready, setReady] = useState(false);
-  const show = `transition-all duration-700 ${ready ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'}`;
+  const navigate = useNavigate();
+  const [ordering, setOrdering] = useState(false);
+  const [cityGone, setCityGone] = useState(false);
+  const team = isLoggedIn();
+  // fade in with CSS (no timers, so it works even while the city is busy loading); fade out on Order
+  const show = ordering ? 'pointer-events-none opacity-0 transition-opacity duration-500' : 'paper-in';
 
   return (
-    <div className="relative h-dvh overflow-hidden">
-      <div className="absolute inset-0">
-        <HomeScene onIntroDone={() => setReady(true)} />
-      </div>
+    <div className="relative h-dvh overflow-hidden bg-[#5b5854]">
+      {!cityGone && <PaperCityScene className="absolute inset-0" leaving={ordering} />}
 
-      <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 ${show}`}>
-        <SiteHeader />
-      </div>
+      <LandingGlobe
+        ordering={ordering}
+        onCovered={() => setCityGone(true)}
+        onLanded={(inStart) => navigate('/demo', { state: { order: { inStart } } })}
+      />
 
-      <div className={`pointer-events-none absolute inset-x-0 top-[13%] px-4 text-center ${show}`}>
-        {/* soft paper glow so the headline stays readable over the town */}
-        <div className="absolute left-1/2 top-1/2 -z-10 h-[220%] w-[min(760px,100%)] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(ellipse_at_center,var(--color-paper)_35%,transparent_70%)]" />
-        <h1 className="text-4xl font-extrabold tracking-tight [text-shadow:0_0_18px_var(--color-paper),0_0_6px_var(--color-paper),0_0_2px_var(--color-paper)] sm:text-6xl">meet {BRAND.name.toLowerCase()}.</h1>
-        <p className="mt-2 text-lg font-medium text-ink-soft [text-shadow:0_0_12px_var(--color-paper),0_0_4px_var(--color-paper),0_0_2px_var(--color-paper)] sm:text-xl">{BRAND.tagline}</p>
-      </div>
-
-      <nav
-        className={`pointer-events-none absolute inset-x-0 bottom-10 flex justify-center px-4 sm:bottom-14 ${show}`}
-        style={{ transitionDelay: ready ? '150ms' : '0ms' }}
-      >
-        <Link
-          to="/demo"
-          style={{ rotate: '-2deg' }}
-          className="stamp pointer-events-auto block w-[60%] max-w-[15rem] drop-shadow-[2px_4px_0_rgba(31,42,68,.3)] transition-transform hover:-translate-y-1.5 hover:rotate-0 focus-visible:-translate-y-1.5"
-        >
-          <span className="flex h-full flex-col items-center gap-1 border-2 border-ink/70 bg-card px-2 py-3 text-center sm:py-4">
-            <span className="text-mail-red">{CONTROL_ROOM_ICON}</span>
-            <span className="text-sm font-bold leading-tight sm:text-lg">control room</span>
-            <span className="hidden font-hand text-lg leading-none text-ink-soft sm:block">try the demo</span>
-          </span>
+      <header className={`pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 py-3 sm:px-6 ${show}`}>
+        <Link to="/" aria-label={`${BRAND.site} home`} className="pointer-events-auto">
+          <PaperLogo />
         </Link>
-      </nav>
+        {/* the team's way in to the real robot: log in, or straight there if already logged in */}
+        <Link
+          to={team ? '/control' : '/login'}
+          state={team ? undefined : { from: '/control' }}
+          className="paper-btn pointer-events-auto rotate-1 px-4 py-1.5 text-lg"
+        >
+          {team ? 'team control room' : 'log in'}
+        </Link>
+      </header>
+
+      <div className={`pointer-events-none absolute inset-x-0 top-[11%] z-10 flex flex-col items-center px-4 text-center ${show}`}>
+        <h1 className="text-5xl leading-tight sm:text-7xl">
+          <CutLetters text={`meet ${BRAND.name.toLowerCase()}.`} />
+        </h1>
+        <p className="mt-2 text-lg font-semibold text-ink [text-shadow:0_1px_0_rgba(255,255,255,.7)] sm:text-xl">{BRAND.tagline}</p>
+        <button
+          type="button"
+          onClick={() => setOrdering(true)}
+          className="paper-btn paper-btn-red pointer-events-auto mt-7 -rotate-2 px-10 py-3 text-3xl sm:text-4xl"
+        >
+          order
+        </button>
+      </div>
     </div>
   );
 }
