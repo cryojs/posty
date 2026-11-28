@@ -1,6 +1,6 @@
 import { BRAND, STATUS_COPY } from '../../brand';
 import { useRobot } from '../../robot/store';
-import { fmtDuration, fmtMeters } from './format';
+import { fmtDuration } from './format';
 
 const TONE: Record<string, string> = {
   ink: 'border-ink text-ink',
@@ -10,56 +10,47 @@ const TONE: Record<string, string> = {
   red: 'border-mail-red text-mail-red',
 };
 
-function Battery({ level }: { level: number }) {
-  const pct = Math.round(level * 100);
-  const color = pct > 30 ? 'bg-stamp-green' : pct > 15 ? 'bg-[#e0a43a]' : 'bg-mail-red';
+/** One number with a small label above it; shows a dash when there's nothing to measure. */
+function Stat({ label, value, unit }: { label: string; value: string | null; unit?: string }) {
   return (
-    <span className="inline-flex items-center gap-1 font-mono text-xs text-ink-soft" title={`battery ${pct}%`}>
-      <span className="flex items-center">
-        <span className="h-2.5 w-6 rounded-[2px] border-[1.5px] border-ink p-px">
-          <span className={`block h-full rounded-[1px] ${color}`} style={{ width: `${pct}%` }} />
-        </span>
-        <span className="h-1.5 w-0.5 rounded-r-sm bg-ink" />
-      </span>
-      {pct}%
-    </span>
+    <div className="min-w-0 px-3 first:pl-0 last:pr-0">
+      <dt className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">{label}</dt>
+      <dd className={`truncate font-mono text-lg leading-tight tabular-nums ${value == null ? 'text-ink-faint' : 'text-ink'}`}>
+        {value ?? '—'}
+        {value != null && unit && <span className="ml-0.5 text-xs text-ink-soft">{unit}</span>}
+      </dd>
+    </div>
   );
 }
 
-/** One glance: what the robot is doing, where it's going, and the numbers that matter right now. */
+/** One glance: what the robot is doing, where it's going, and how long, how far and how fast. */
 export function StatsPanel() {
   const s = useRobot((st) => st.snapshot);
   // ETAs come in sim seconds; show wall-clock time when the demo runs fast
   const speedUp = useRobot((st) => (st.demo ? st.simSpeed : 1));
   if (!s) return null;
   const st = STATUS_COPY[s.status];
-  const moving = s.status === 'navigating';
+  const enRoute = s.status === 'navigating' || s.status === 'blocked';
   const name = BRAND.name.toLowerCase();
-
-  const details = moving
-    ? [fmtMeters(s.distanceRemaining) + ' left', s.eta == null ? null : `~${fmtDuration(s.eta / speedUp)}`, `${s.speed.toFixed(2)} m/s`]
-    : s.status === 'driving'
-      ? [`${s.speed.toFixed(2)} m/s`]
-      : [];
+  const dist = s.distanceRemaining;
 
   return (
-    <section className="space-y-1">
-      <div className="flex items-center justify-between gap-2">
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
         <span
           className={`-rotate-2 shrink-0 rounded-[4px_7px_5px_6px] border-[2.5px] px-2 py-0.5 font-mono text-sm font-bold uppercase tracking-wider opacity-90 ${TONE[st.tone]}`}
         >
           {st.label}
         </span>
-        {s.battery != null && <Battery level={s.battery} />}
-      </div>
-      <div className="flex items-baseline justify-between gap-2">
         <span className="truncate font-hand text-xl text-ink-soft">
           {s.goal ? `→ ${s.goal.label ?? 'that spot'}` : s.status === 'driving' ? `you're driving ${name}` : `${name} is free`}
         </span>
-        {details.length > 0 && (
-          <span className="shrink-0 font-mono text-xs tabular-nums text-ink">{details.filter(Boolean).join(' · ')}</span>
-        )}
       </div>
+      <dl className="grid grid-cols-3 divide-x divide-ink/15">
+        <Stat label="eta" value={enRoute && s.eta != null ? fmtDuration(s.eta / speedUp) : null} />
+        <Stat label="distance" value={enRoute && Number.isFinite(dist) ? dist.toFixed(dist >= 100 ? 0 : 1) : null} unit="m" />
+        <Stat label="speed" value={s.speed.toFixed(2)} unit="m/s" />
+      </dl>
     </section>
   );
 }

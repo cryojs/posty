@@ -4,9 +4,10 @@ import { setLoggedIn } from '../auth';
 import { BRAND } from '../brand';
 import { Launch } from '../components/Launch';
 import { Logo } from '../components/doodles';
-import { ActivityPanel } from '../components/dashboard/ActivityPanel';
+import { CameraFeed } from '../components/dashboard/CameraFeed';
 import { DemoTools } from '../components/dashboard/DemoTools';
 import { DrivePanel } from '../components/dashboard/DrivePanel';
+import { EventLog } from '../components/dashboard/EventLog';
 import { MissionControls } from '../components/dashboard/MissionControls';
 import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
@@ -227,12 +228,13 @@ export function ControlRoom({ demo }: { demo: boolean }) {
             <MapScene plan={plan} />
           </div>
           <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-ink/80 bg-paper-2/50 p-4 lg:w-[380px] lg:border-l-2 [&>*]:shrink-0">
+            <CameraFeed plan={plan} streamUrl={client?.isSimulated ? undefined : cameraUrl()} />
             <StatsPanel />
             <MotorsCard />
             <PanelTabs />
             {panel === 'drive' ? <DrivePanel /> : <MissionControls building={client!.getBuilding()} />}
             <DemoTools />
-            <ActivityPanel plan={plan} cameraUrl={client?.isSimulated ? undefined : cameraUrl()} />
+            <EventLog />
             <Shortcuts />
           </aside>
         </main>
