@@ -24,8 +24,11 @@ import type {
   Obstacle,
   OccupancyGrid,
   Point2D,
+  Pose2D,
   RobotSnapshot,
+  Velocity,
 } from './types';
+import { velocityFrom } from './velocity';
 
 export interface SimOptions {
   /** cruise speed, m/s */
@@ -88,6 +91,9 @@ export class SimRobotClient implements RobotClient {
   private teleopCmd = { v: 0, w: 0, at: -Infinity };
   private scanListeners = new Set<(s: LaserScan) => void>();
   private scanDue = 0;
+  /** sim seconds, and the pose at the last snapshot, for snapshot.velocity */
+  private simTime = 0;
+  private motion: { at: number; pose: Pose2D; floor: number } | null = null;
   /** per-floor caches, dropped whenever obstacles change */
   private rawCache = new Map<number, OccupancyGrid>();
   private costCache = new Map<number, OccupancyGrid>();
@@ -519,6 +525,7 @@ export class SimRobotClient implements RobotClient {
 
   /** Advance the simulation by dt seconds. Public so tests can drive it deterministically. */
   step(dt: number): void {
+    this.simTime += dt;
     const s = this.state;
 
     if (s.status === 'riding') {
@@ -620,6 +627,22 @@ export class SimRobotClient implements RobotClient {
   }
 
   private emit() {
+    this.state = { ...this.state, velocity: this.measureVelocity() };
     for (const l of this.listeners) l(this.state);
+  }
+
+  /** Like the real robot's odometry: how far the pose moved and turned since the last snapshot, per sim second. */
+  private measureVelocity(): Velocity {
+    const { pose, floor } = this.state;
+    const last = this.motion;
+    const span = last ? this.simTime - last.at : 0;
+    if (last && span <= 1e-9) return this.state.velocity ?? velocityFrom(0, 0);
+    this.motion = { at: this.simTime, pose: { ...pose }, floor };
+    if (!last || last.floor !== floor) return velocityFrom(0, 0);
+    const dx = pose.x - last.pose.x;
+    const dy = pose.y - last.pose.y;
+    if (Math.hypot(dx, dy) > 1) return velocityFrom(0, 0); // moved by hand (setPose), not driven
+    const forward = dx * Math.cos(last.pose.theta) + dy * Math.sin(last.pose.theta);
+    return velocityFrom(forward / span, angleDiff(pose.theta, last.pose.theta) / span);
   }
 }

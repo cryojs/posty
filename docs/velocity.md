@@ -45,22 +45,24 @@ Example message (`msg.data` parsed):
 
 ## Reading it in the control room
 
-The UI talks to the robot only through `RobotClient` (see `CLAUDE.md`), so subscribe inside `src/robot/RosbridgeRobotClient.ts`, next to the other topics in its subscribe list, and put the result on the snapshot:
+This is built. The **Motion** panel under the stats (`src/components/dashboard/MotionPanel.tsx`) shows the forward speed in m/s and km/h, which way it's heading, the turn rate in °/s, and each wheel's speed. It says **measured** on the robot, **simulated** in `/demo`, and **speed unknown** with the reason when there's no good reading.
 
-```ts
-this.ros.subscribe('/web/velocity', STRING, (m) => {
-  const v = parse<WebVelocity>(m);
-  if (!v) return;
-  this.lastVelocityAt = Date.now();
-  this.set({ speed: Math.abs(v.linear_mps) /* , turnRate: v.angular_radps, ... */ });
-}),
-```
+| Piece | Where |
+| --- | --- |
+| Parsing, the stale check, wheel speeds for the simulator | `src/robot/velocity.ts` (`parseWebVelocity`, `currentVelocity`, `VELOCITY_STALE_MS`) |
+| The snapshot field | `RobotSnapshot.velocity`, type `Velocity` in `src/robot/types.ts`: `{ valid, reason, linear, angular, left, right, at }` in m/s and rad/s |
+| Real robot | `RosbridgeRobotClient` subscribes to `/web/velocity` (`onVelocity`) and also sets `snapshot.speed` from it. It falls back to the `/odom` twist only when no `/web/velocity` has arrived for 1 s, for older robot software. Losing the connection makes it invalid |
+| Simulator | `SimRobotClient.measureVelocity()` works it out from how the pose moved between snapshots, like odometry would |
+| Tests | `src/robot/velocity.test.ts`, the `velocity` block in `RosbridgeRobotClient.test.ts`, and "measures its velocity" in `SimRobotClient.test.ts` |
 
-- **Use this for the speed readout instead of `/odom`.** `onOdom` currently reads `speed` from the `/odom` twist. That is a single 40 ms encoder sample, and with 90 Hall pulses per wheel turn it jumps in steps of about 0.14 m/s. `/web/velocity` is averaged over 0.4 s and resolves about 0.015 m/s. The `/odom` subscription is still needed for the `odometer` until that moves to `distance_m` too.
-- **When `valid` is false,** show the speed as unknown (for example "—" with `reason` as a tooltip), not as 0 m/s. The robot may still be rolling.
+To use it in another component, read `useRobot((s) => s.snapshot?.velocity)` and pass it through `currentVelocity()` on the real robot. That function turns a reading older than 1 s into "unknown" instead of a frozen number.
+
+Rules the panel follows, for anything else that shows speed:
+
+- **Use `/web/velocity`, not `/odom`, for speed.** The `/odom` twist is a single 40 ms encoder sample, and with 90 Hall pulses per wheel turn it jumps in steps of about 0.14 m/s. `/web/velocity` is averaged over 0.4 s and resolves about 0.015 m/s. `/odom` still feeds `snapshot.odometer`.
+- **When `valid` is false,** show the speed as unknown, with `reason`, not as 0 m/s. The robot may still be rolling.
 - **When messages stop** for more than about 1 s, the Pi or rosbridge is gone. Treat it like `valid: false`. Messages come every 100 ms even while parked, so silence always means a problem.
 - **Units:** convert at display time only. km/h = m/s × 3.6. Degrees per second = rad/s × 180 / π.
-- **The simulator (`/demo`, `SimRobotClient`) doesn't use rosbridge.** It already knows its own speed, so give the snapshot the same fields from the simulation there.
 - `distance_m` restarts at 0 when `esp32_bridge` restarts. For a per-trip distance, remember the value when the trip starts and subtract it.
 
 Raw rosbridge, if you're not using the repo's `Rosbridge` class:

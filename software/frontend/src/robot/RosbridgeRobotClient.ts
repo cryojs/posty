@@ -21,6 +21,7 @@ import type {
   RobotSnapshot,
   SafetyState,
 } from './types';
+import { invalidVelocity, parseWebVelocity, VELOCITY_STALE_MS } from './velocity';
 
 /**
  * The real robot, through rosbridge on the Pi (software/slam/hotelbot_slam/launch/robot.launch.py).
@@ -36,7 +37,8 @@ import type {
  *   /web/voiceos     std_msgs/String (JSON)    software/voice is running in VoiceOS -> onVoiceOs
  *   /web/context     std_msgs/String (JSON)    we publish what's on screen, for "go there" <- shareContext
  *   /plan            nav_msgs/Path             Nav2's route                 -> snapshot.path
- *   /odom            nav_msgs/Odometry         speed and distance driven
+ *   /web/velocity    std_msgs/String (JSON)    smoothed speed and turn rate (docs/velocity.md) -> snapshot.velocity, .speed
+ *   /odom            nav_msgs/Odometry         distance driven; speed only from robots without /web/velocity
  *   /battery_state   sensor_msgs/BatteryState  if anything publishes it     -> snapshot.battery
  *   /teleop_collision_state, /nav_collision_state   nav2_msgs/CollisionMonitorState
  *                    why the lidar collision check is slowing or stopping it -> snapshot.safety
@@ -187,7 +189,7 @@ export class RosbridgeRobotClient implements RobotClient {
   async connect(): Promise<void> {
     this.unsubs.push(
       this.ros.onStatus((up) => {
-        this.set({ connected: up });
+        this.set(up ? { connected: up } : { connected: up, velocity: invalidVelocity('lost the connection to the robot'), speed: 0 });
         if (up) this.log('success', `connected to the robot at ${this.ros.url}`, 'system');
         else this.log('error', 'lost the connection to the robot, retrying…', 'system');
       }),
@@ -203,6 +205,7 @@ export class RosbridgeRobotClient implements RobotClient {
         if (p) for (const l of this.presenceListeners) l(p);
       }),
       this.ros.subscribe('/plan', 'nav_msgs/msg/Path', (m) => this.onPlan(m), 500),
+      this.ros.subscribe('/web/velocity', STRING, (m) => this.onVelocity(m)),
       this.ros.subscribe('/odom', 'nav_msgs/msg/Odometry', (m) => this.onOdom(m), 200),
       this.ros.subscribe('/battery_state', 'sensor_msgs/msg/BatteryState', (m) => this.onBattery(m), 2000),
       this.ros.subscribe('/teleop_collision_state', COLLISION_STATE, (m) => this.onCollision('teleop', m)),
@@ -386,11 +389,19 @@ export class RosbridgeRobotClient implements RobotClient {
     const here = { x: num(position.x), y: num(position.y) };
     const step = this.lastOdom ? Math.hypot(here.x - this.lastOdom.x, here.y - this.lastOdom.y) : 0;
     this.lastOdom = here;
+    // /web/velocity is the steadier speed; the raw /odom twist is only a fallback for robots without it
+    const velocityFresh = this.state.velocity && Date.now() - this.state.velocity.at < VELOCITY_STALE_MS;
     this.set({
-      speed: Math.abs(num((twist.linear as Json)?.x)),
+      ...(velocityFresh ? {} : { speed: Math.abs(num((twist.linear as Json)?.x)) }),
       odometer: this.state.odometer + (step < 1 ? step : 0),
       elapsed: this.goalId ? (Date.now() - this.goalStartedAt) / 1000 : this.state.elapsed,
     });
+  }
+
+  private onVelocity(m: Json) {
+    const velocity = parseWebVelocity(parse<unknown>(m));
+    if (!velocity) return;
+    this.set({ velocity, speed: Math.abs(velocity.linear) });
   }
 
   private onCollision(source: 'teleop' | 'nav', m: Json) {

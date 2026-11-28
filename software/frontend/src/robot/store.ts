@@ -1,7 +1,5 @@
 import { create } from 'zustand';
-import { engBuilding } from '../data/engLg';
-import { building as placeholderBuilding } from '../data/floorplan';
-import { slamBuilding } from '../data/slamMap';
+import { buildingFor, currentMap } from '../data/maps';
 import { LidarMap } from '../lidar/LidarMap';
 import { pathLength } from '../lib/grid';
 import type { RobotClient } from './RobotClient';
@@ -32,8 +30,8 @@ const PREVIEW_REFRESH_MS = 1000;
 const CONTEXT_EVERY_MS = 1000;
 const CONTEXT_MIN_GAP_MS = 150;
 
-/** The robot's lidar map by default; VITE_MAP=eng is the architect's floor plan, =placeholder the pretend two-floor building (elevator flow). */
-const BUILDING = { slam: slamBuilding, eng: engBuilding, placeholder: placeholderBuilding }[import.meta.env.VITE_MAP ?? 'slam'];
+/** The TMU floor plan by default; ?map=lidar (or VITE_MAP=slam) is Olive's lidar map. See data/maps.ts. */
+const BUILDING = buildingFor(currentMap());
 const ROBOT_RADIUS = import.meta.env.VITE_MAP === 'placeholder' ? 0 : 0.2;
 
 /** ?robot=ws://pi:9090 in the address bar beats VITE_ROSBRIDGE_URL, so one build can reach any robot. */

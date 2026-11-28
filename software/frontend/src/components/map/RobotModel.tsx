@@ -10,25 +10,37 @@ function Ink() {
  * a kraft parcel on top and a mailbox flag that goes up while it's delivering.
  * Faces +x. Swap for a GLTF of the real robot once it exists.
  */
-export function RobotModel({ status = 'idle', parcel = true }: { status?: string; parcel?: boolean }) {
+export function RobotModel({
+  status = 'idle',
+  parcel = true,
+  colors,
+}: {
+  status?: string;
+  parcel?: boolean;
+  /** Repaint it (e.g. the paper city's fleet). Defaults to the real robot's cream, red and ink. */
+  colors?: { body?: string; band?: string; base?: string };
+}) {
+  const body = colors?.body ?? COLORS.robot;
+  const band = colors?.band ?? COLORS.red;
+  const base = colors?.base ?? COLORS.ink;
   const flagUp = status === 'navigating' || status === 'blocked';
   return (
     <group>
       {/* base */}
       <mesh position={[0, 0.09, 0]} castShadow>
         <cylinderGeometry args={[0.24, 0.26, 0.12, 28]} />
-        <meshStandardMaterial color={COLORS.ink} roughness={0.7} />
+        <meshStandardMaterial color={base} roughness={0.7} />
       </mesh>
       {/* body */}
       <mesh position={[0, 0.32, 0]} castShadow>
         <boxGeometry args={[0.36, 0.34, 0.36]} />
-        <meshStandardMaterial color={COLORS.robot} roughness={0.8} />
+        <meshStandardMaterial color={body} roughness={0.8} />
         <Ink />
       </mesh>
       {/* airmail band */}
       <mesh position={[0, 0.3, 0]}>
         <boxGeometry args={[0.365, 0.06, 0.365]} />
-        <meshStandardMaterial color={COLORS.red} roughness={0.7} />
+        <meshStandardMaterial color={band} roughness={0.7} />
       </mesh>
       {/* face window, front (+x) */}
       <mesh position={[0.181, 0.4, 0]}>
