@@ -6,7 +6,7 @@ function Ink() {
 }
 
 /**
- * Stand-in Posty Bot: a cream box on a dark base with an airmail-red band,
+ * Stand-in Posty: a cream box on a dark base with an airmail-red band,
  * a kraft parcel on top and a mailbox flag that goes up while it's delivering.
  * Faces +x. Swap for a GLTF of the real robot once it exists.
  */

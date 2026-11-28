@@ -19,7 +19,7 @@ import {
  * Intro timeline (seconds since the scene's first frame)
  *   (before 0: fonts load, then every shader/texture is warmed up
  *    behind a loading card so the animation never stalls)
- *   0    → 0.6   Posty Bot hangs in the sky; the camera looks down past it
+ *   0    → 0.6   Posty hangs in the sky; the camera looks down past it
  *                at the pile of parcels on the plaza far below; it gulps
  *   0.6  → 1.6   lets go (pop), falls: stretch grows with speed, one lazy
  *                turn, flag up in the wind; the camera swoops down around

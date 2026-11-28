@@ -7,7 +7,7 @@
   "description": "Talk to Posty, the delivery robot: send it to a room, point at the control-room map and say \"go there\", ask what you're pointing at or where it is, stop it or send it home. It drives through the robot's own navigation, the same as the Posty control room, which shows every voice command as it happens. Its motors must be turned on in the control room first.",
   "categories": ["Productivity"],
   "supportedPlatforms": ["darwin", "win32"],
-  "publisher": { "id": "postybot", "name": "Posty Bot team" },
+  "publisher": { "id": "postybot", "name": "Posty team" },
   "homepage": "https://github.com/otterbox901/tx26-delivery-bot",
   "repository": "https://github.com/otterbox901/tx26-delivery-bot",
   "runtime": { "kind": "local-mcp", "command": "python3", "args": ["posty_voice.py"] },
@@ -26,7 +26,7 @@
       "description": "rosbridge on the robot: ws://<pi>:9090. Use ws://localhost:9090 for the fake robot."
     }
   ],
-  "asr": { "vocabulary": ["Posty", "Posty Bot", "atrium", "north lobby", "south corridor", "hall C", "hall D", "control room"] },
+  "asr": { "vocabulary": ["Posty", "atrium", "north lobby", "south corridor", "hall C", "hall D", "control room"] },
   "intents": [
     {
       "name": "deliver",

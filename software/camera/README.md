@@ -63,7 +63,7 @@ To start the stream whenever the Pi turns on, create `/etc/systemd/system/posty-
 
 ```ini
 [Unit]
-Description=Posty Bot camera stream
+Description=Posty camera stream
 After=network-online.target
 
 [Service]

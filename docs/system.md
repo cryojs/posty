@@ -1,6 +1,6 @@
 # How the hardware and software connect
 
-This is the map of every link in Posty Bot, from the web page down to the wheels: the code on both sides of each link and whether it works yet. [bringup.md](bringup.md) is the step-by-step for getting the real robot running.
+This is the map of every link in Posty, from the web page down to the wheels: the code on both sides of each link and whether it works yet. [bringup.md](bringup.md) is the step-by-step for getting the real robot running.
 
 ```
  Browser: control room              software/frontend

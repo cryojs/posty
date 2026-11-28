@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Posty Bot: a delivery robot monorepo. A Raspberry Pi (Ubuntu 24.04, ROS 2 Jazzy) maps a building with an LD19 lidar, localizes with AMCL and drives deliveries with Nav2. An ESP32 runs the wheel-speed loops for two hoverboard hub motors. A web control room and a VoiceOS voice integration talk to the Pi over rosbridge. `docs/system.md` is the authoritative map of every link and its status; `docs/bringup.md` is the robot bring-up checklist.
+Posty: a delivery robot monorepo. A Raspberry Pi (Ubuntu 24.04, ROS 2 Jazzy) maps a building with an LD19 lidar, localizes with AMCL and drives deliveries with Nav2. An ESP32 runs the wheel-speed loops for two hoverboard hub motors. A web control room and a VoiceOS voice integration talk to the Pi over rosbridge. `docs/system.md` is the authoritative map of every link and its status; `docs/bringup.md` is the robot bring-up checklist.
 
 ```
 browser (software/frontend) ─┐
