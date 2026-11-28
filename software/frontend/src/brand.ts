@@ -24,4 +24,5 @@ export const STATUS_COPY: Record<NavStatus, { label: string; tone: 'ink' | 'blue
   arrived: { label: 'delivered!', tone: 'green' },
   cancelled: { label: 'called off', tone: 'amber' },
   blocked: { label: "stuck, something's in the way", tone: 'red' },
+  driving: { label: 'remote control', tone: 'blue' },
 };

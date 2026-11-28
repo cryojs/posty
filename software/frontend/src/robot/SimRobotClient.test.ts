@@ -36,7 +36,7 @@ describe('SimRobotClient', () => {
     expect(end.status).toBe('arrived');
     expect(distance(end.pose, lab.position)).toBeLessThan(0.1);
     expect(end.odometer).toBeGreaterThan(0);
-    expect(end.battery).toBeLessThan(start.battery);
+    expect(end.battery!).toBeLessThan(start.battery!);
   });
 
   it('distance remaining shrinks while driving', async () => {
@@ -187,5 +187,60 @@ describe('SimRobotClient: multiple floors', () => {
     runWhile(sim, ['riding']);
     // the box is on floor 1, so floor 2's route is unaffected and still works
     expect(sim.getSnapshot().status).toBe('navigating');
+  });
+
+  describe('remote control', () => {
+    /** hold a command for `seconds`, resending it like the page does */
+    function hold(sim: SimRobotClient, v: number, w: number, seconds: number, dt = 0.05) {
+      for (let t = 0; t < seconds; t += dt) {
+        sim.teleop(v, w);
+        sim.step(dt);
+      }
+    }
+
+    it('drives forward and turns', () => {
+      const sim = makeSim();
+      const start = sim.getSnapshot().pose;
+      hold(sim, 0.3, 0, 1);
+      const s = sim.getSnapshot();
+      expect(s.status).toBe('driving');
+      expect(distance(s.pose, start)).toBeGreaterThan(0.2);
+      hold(sim, 0, 1, 1);
+      expect(sim.getSnapshot().pose.theta - s.pose.theta).toBeCloseTo(1, 1);
+    });
+
+    it('is speed limited and stops at walls', () => {
+      const sim = makeSim();
+      hold(sim, 5, 0, 60);
+      const s = sim.getSnapshot();
+      expect(s.speed).toBeLessThanOrEqual(0.35);
+      const grid = sim.getFloorPlan().grid;
+      const cell = { col: Math.floor((s.pose.x - grid.origin.x) / grid.resolution), row: Math.floor((s.pose.y - grid.origin.y) / grid.resolution) };
+      expect(grid.data[cell.row * grid.width + cell.col]).toBe(0);
+    });
+
+    it('takes over from a delivery', async () => {
+      const sim = makeSim();
+      await sim.sendGoal({ position: lab.position, label: 'Lab' });
+      sim.step(0.05);
+      hold(sim, 0.2, 0, 0.2);
+      const s = sim.getSnapshot();
+      expect(s.status).toBe('driving');
+      expect(s.goal).toBeNull();
+      expect(s.path).toEqual([]);
+    });
+
+    it('stops when the commands stop', async () => {
+      const sim = makeSim();
+      hold(sim, 0.3, 0, 0.5);
+      const before = sim.getSnapshot().pose;
+      await new Promise((r) => setTimeout(r, 600));
+      sim.step(0.05);
+      sim.step(0.05);
+      const s = sim.getSnapshot();
+      expect(s.status).toBe('idle');
+      expect(s.speed).toBe(0);
+      expect(distance(s.pose, before)).toBeLessThan(0.05);
+    });
   });
 });

@@ -1,4 +1,4 @@
-import type { Building, FloorPlan, Goal, LaserScan, LogEntry, Point2D, RobotSnapshot } from './types';
+import type { Building, FloorPlan, Goal, LaserScan, LogEntry, Point2D, Pose2D, RobotSnapshot } from './types';
 
 /**
  * Everything the UI needs from a robot. The simulator implements it today;
@@ -35,6 +35,19 @@ export interface RobotClient {
   returnHome(): Promise<boolean>;
   /** A human says the elevator is here and held open. Resumes a trip waiting at the elevator. */
   confirmElevator?(): void;
+
+  /**
+   * Remote control: forward speed (m/s, + forward) and turn rate (rad/s, + left).
+   * Call it about 10 times a second while driving; the robot stops on its own
+   * when the calls stop. Taking over cancels any delivery in progress.
+   */
+  teleop?(linear: number, angular: number): void;
+  /** Real robot only: ask the drive ESP32 to enable the motors. Resolves to an error message, or null. */
+  enableMotors?(): Promise<string | null>;
+  /** Real robot only: stop and disarm the motors until someone enables them again. */
+  disableMotors?(): void;
+  /** Tell localization where the robot is (like RViz's 2D Pose Estimate). */
+  setPose?(pose: Pose2D): void;
 
   /** Drop a dynamic obstacle at a world point (sim only for now). */
   addObstacle?(p: Point2D): void;

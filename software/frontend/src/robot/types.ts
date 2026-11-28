@@ -71,7 +71,9 @@ export type NavStatus =
   | 'riding'
   | 'arrived'
   | 'cancelled'
-  | 'blocked';
+  | 'blocked'
+  /** a person is driving it by remote control */
+  | 'driving';
 
 export interface Goal {
   position: Point2D;
@@ -119,11 +121,35 @@ export interface RobotSnapshot {
   eta: number | null;
   /** seconds since the current goal was sent */
   elapsed: number;
-  /** 0..1 */
-  battery: number;
+  /** 0..1, or null when nothing measures it */
+  battery: number | null;
   /** total distance travelled this session, meters */
   odometer: number;
   obstacles: Obstacle[];
+  /** the real robot's motors; null for the simulator, which has none to arm */
+  motors: MotorState | null;
+}
+
+/**
+ * The drive ESP32 as the Pi bridge reports it (esp32_bridge's drive/state).
+ * The motors start disarmed and a person must enable them; stops, faults and
+ * reconnects disarm them again.
+ */
+export interface MotorState {
+  /** the Pi has the ESP32's USB port open */
+  connected: boolean;
+  /** fresh wheel feedback is arriving */
+  feedback: boolean;
+  armed: boolean;
+  /** an enable request is in progress */
+  arming: boolean;
+  /** the ESP32 could be armed now (calibrated, no faults) */
+  ready: boolean;
+  faults: string[];
+  /** why the motors last stopped or refused to start, for people */
+  problem: string;
+  /** who is driving: Nav2, remote control or nobody */
+  source: 'idle' | 'nav' | 'teleop';
 }
 
 /**

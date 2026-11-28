@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import { building } from '../data/floorplan';
+import { RosbridgeRobotClient } from './RosbridgeRobotClient';
+import { IDENTITY, mapToPlan, planToMap, poseToMap, poseToPlan } from './ros/alignment';
+import { parseRosJson, type SocketLike } from './ros/Rosbridge';
+import type { RobotSnapshot } from './types';
+
+/** A pretend rosbridge server: records what the client sends, lets the test reply. */
+class FakeSocket implements SocketLike {
+  static last: FakeSocket;
+  readyState = 0;
+  sent: Record<string, any>[] = [];
+  onopen: ((ev: unknown) => void) | null = null;
+  onclose: ((ev: unknown) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  constructor() {
+    FakeSocket.last = this;
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close() {
+    this.readyState = 3;
+    this.onclose?.({});
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.({});
+  }
+  push(message: Record<string, unknown>) {
+    this.onmessage?.({ data: JSON.stringify(message) });
+  }
+  topic(topic: string, msg: Record<string, unknown>) {
+    this.push({ op: 'publish', topic, msg });
+  }
+  json(topic: string, value: unknown) {
+    this.topic(topic, { data: JSON.stringify(value) });
+  }
+  ops(op: string) {
+    return this.sent.filter((m) => m.op === op);
+  }
+}
+
+const ARMED = { connected: true, feedback: true, armed: true, arming: false, ready: true, faults: [], problem: '', source: 'idle' };
+
+async function connected() {
+  const client = new RosbridgeRobotClient('ws://robot:9090', building, { socketFactory: () => new FakeSocket() });
+  const done = client.connect();
+  const socket = FakeSocket.last;
+  socket.open();
+  await done;
+  let snap: RobotSnapshot = client.getSnapshot();
+  client.subscribe((s) => (snap = s));
+  const logs: string[] = [];
+  client.onLog((e) => logs.push(e.message));
+  return { client, socket, snap: () => snap, logs };
+}
+
+describe('alignment', () => {
+  const a = { scale: 1.02, theta_rad: 0.7, tx_m: -3, ty_m: 5, aligned: true };
+  it('round-trips points and poses', () => {
+    const p = { x: 12.3, y: -4.5 };
+    const back = mapToPlan(a, planToMap(a, p));
+    expect(back.x).toBeCloseTo(p.x);
+    expect(back.y).toBeCloseTo(p.y);
+    const pose = poseToPlan(a, poseToMap(a, { ...p, theta: 1 }));
+    expect(pose.theta).toBeCloseTo(1);
+  });
+  it('identity leaves things alone', () => {
+    expect(planToMap(IDENTITY, { x: 1, y: 2 })).toEqual({ x: 1, y: 2 });
+  });
+});
+
+describe('rosbridge parsing', () => {
+  it('accepts the NaN and Infinity Python json sends', () => {
+    expect(parseRosJson('{"r":[1,Infinity,NaN,-Infinity]}')).toEqual({ r: [1, null, null, null] });
+  });
+});
+
+describe('RosbridgeRobotClient', () => {
+  it('subscribes to the robot topics once connected', async () => {
+    const { socket, snap } = await connected();
+    const topics = socket.ops('subscribe').map((m) => m.topic);
+    expect(topics).toEqual(expect.arrayContaining(['/web/pose', '/web/scan', '/web/alignment', '/drive/state', '/plan', '/odom']));
+    expect(snap().connected).toBe(true);
+    expect(snap().motors).toBeNull();
+  });
+
+  it('shows the pose in floor-plan coordinates', async () => {
+    const { socket, snap } = await connected();
+    socket.json('/web/alignment', { scale: 1, theta_rad: Math.PI / 2, tx_m: 10, ty_m: 0, aligned: true });
+    socket.json('/web/pose', { x: 10, y: 2, theta: Math.PI / 2, stamp: 1 });
+    expect(snap().pose.x).toBeCloseTo(2);
+    expect(snap().pose.y).toBeCloseTo(0);
+    expect(snap().pose.theta).toBeCloseTo(0);
+  });
+
+  it('refuses to send a goal while the motors are off', async () => {
+    const { client, socket, logs } = await connected();
+    socket.json('/web/pose', { x: 6.5, y: 16.9, theta: 0, stamp: 1 });
+    expect(await client.sendGoal({ position: { x: 8, y: 17 } })).toBe(false);
+    expect(socket.ops('send_action_goal')).toHaveLength(0);
+    expect(logs.at(-1)).toMatch(/motors are off/);
+  });
+
+  it('sends Nav2 goals in the map frame and reports arrival', async () => {
+    const { client, socket, snap, logs } = await connected();
+    socket.json('/web/alignment', { scale: 1, theta_rad: 0, tx_m: -1, ty_m: 2, aligned: true });
+    socket.json('/drive/state', ARMED);
+    socket.json('/web/pose', { x: 0, y: 2, theta: 0, stamp: 1 });
+    const dock = building.floors[0].dock;
+    expect(await client.sendGoal({ position: { x: dock.x + 1, y: dock.y }, label: 'Lab' })).toBe(true);
+    const goal = socket.ops('send_action_goal')[0];
+    expect(goal.action).toBe('/navigate_to_pose');
+    expect(goal.action_type).toBe('nav2_msgs/action/NavigateToPose');
+    expect(goal.args.pose.header.frame_id).toBe('map');
+    expect(goal.args.pose.pose.position.x).toBeCloseTo(dock.x + 1 - 1);
+    expect(goal.args.pose.pose.position.y).toBeCloseTo(dock.y + 2);
+    expect(snap().status).toBe('navigating');
+
+    socket.push({ op: 'action_feedback', id: goal.id, action: '/navigate_to_pose', values: { distance_remaining: 0.7, estimated_time_remaining: { sec: 3, nanosec: 0 } } });
+    expect(snap().distanceRemaining).toBeCloseTo(0.7);
+    expect(snap().eta).toBe(3);
+    socket.push({ op: 'action_result', id: goal.id, action: '/navigate_to_pose', status: 4, values: {}, result: true });
+    expect(snap().status).toBe('arrived');
+    expect(logs.at(-1)).toMatch(/dropped it off at Lab/);
+  });
+
+  it('cancels a delivery when remote control takes over', async () => {
+    const { client, socket } = await connected();
+    socket.json('/drive/state', ARMED);
+    socket.json('/web/pose', { x: 6.5, y: 16.9, theta: 0, stamp: 1 });
+    await client.sendGoal({ position: building.floors[0].dock });
+    const goal = socket.ops('send_action_goal')[0];
+    client.teleop(0.2, 0);
+    expect(socket.ops('cancel_action_goal')[0].id).toBe(goal.id);
+    expect(socket.ops('advertise')[0]).toMatchObject({ topic: '/cmd_vel_teleop', type: 'geometry_msgs/msg/Twist' });
+    expect(socket.ops('publish').at(-1)).toMatchObject({ topic: '/cmd_vel_teleop', msg: { linear: { x: 0.2 } } });
+  });
+
+  it('enables the motors through the drive/arm service', async () => {
+    const { client, socket } = await connected();
+    const result = client.enableMotors();
+    const call = socket.ops('call_service')[0];
+    expect(call).toMatchObject({ service: '/drive/arm', type: 'std_srvs/srv/Trigger' });
+    socket.push({ op: 'service_response', id: call.id, result: true, values: { success: false, message: 'The ESP32 is not connected.' } });
+    expect(await result).toBe('The ESP32 is not connected.');
+  });
+
+  it('shows motor state and logs why the motors stopped', async () => {
+    const { socket, snap, logs } = await connected();
+    socket.json('/drive/state', ARMED);
+    socket.json('/drive/state', { ...ARMED, armed: false, problem: 'The ESP32 stopped the motors (left_stall).' });
+    expect(snap().motors?.armed).toBe(false);
+    expect(logs.some((l) => l.includes('left_stall'))).toBe(true);
+  });
+
+  it('resubscribes after the connection drops', async () => {
+    const { socket } = await connected();
+    socket.close();
+    await new Promise((r) => setTimeout(r, 600));
+    const again = FakeSocket.last;
+    expect(again).not.toBe(socket);
+    again.open();
+    expect(again.ops('subscribe').map((m) => m.topic)).toContain('/web/pose');
+  });
+});
