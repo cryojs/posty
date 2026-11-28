@@ -1,7 +1,8 @@
 """Build a map of one floor: wheel odometry + lidar placement + slam_toolbox.
 
-Start the lidar driver separately (it must publish /scan in the `laser` frame), then:
-    ros2 launch hotelbot_slam mapping.launch.py
+Start the lidar driver separately (it must publish /scan in the `base_laser` frame), then:
+    ros2 launch hotelbot_slam mapping.launch.py esp32_port:=<port>
+robot.launch.py mode:=mapping starts the LD19 and rosbridge too.
 Drive the robot slowly around the floor, return to places you have already
 been so loops can close, then save with:
     ros2 run hotelbot_slam save_floor_map --floor 1
@@ -15,7 +16,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration as Arg
 
-from hotelbot_slam.launch_helpers import laser_mount_args, laser_mount_tf, wheel_odometry
+from hotelbot_slam.launch_helpers import esp32_bridge, esp32_bridge_args, laser_mount_args, laser_mount_tf
 
 
 def generate_launch_description():
@@ -28,7 +29,8 @@ def generate_launch_description():
         DeclareLaunchArgument('start_odometry', default_value='true',
                               description='false when odometry comes from a recording or simulator'),
         *laser_mount_args(),
-        wheel_odometry(),
+        *esp32_bridge_args(),
+        esp32_bridge(),
         laser_mount_tf(),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(slam_launch), launch_arguments={
             'slam_params_file': Arg('slam_params'), 'use_sim_time': Arg('use_sim_time')}.items()),
