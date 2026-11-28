@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BRAND } from '../brand';
-import { cameraStreamUrl, serverRoot, withAttempt } from './streamUrl';
+import { checkCamera, newHealthMemory } from './health';
+import { cameraStreamUrl, withAttempt } from './streamUrl';
 
-type State = 'connecting' | 'live' | 'offline';
+/** offline: the Pi doesn't answer. stalled: it answers, but the webcam sends no new pictures */
+type State = 'connecting' | 'live' | 'stalled' | 'offline';
 
 /** wait this long before trying a dead stream again */
 const RETRY_MS = 5000;
-/** while live, check this often that the Pi still answers */
+/** while live, check this often that pictures are still coming (see health.ts) */
 const CHECK_MS = 5000;
-/** a check that takes longer than this counts as the Pi being gone */
-const CHECK_TIMEOUT_MS = 4000;
 
 /**
- * Live video from the webcam on the robot's Raspberry Pi (MJPEG from web_video_server).
+ * Live video from the webcam on the robot's Raspberry Pi: MJPEG from web_video_server
+ * (robot.launch.py) or from software/camera/stream_camera.py, which serve the same addresses.
  *
  * It fills the width it's given at 16:9; size and place it with `className`, e.g.
  * "absolute right-3 top-3 w-[clamp(160px,30vw,440px)]" for a small box at the top right.
@@ -24,6 +25,8 @@ export function CameraFeed({ url, className = '' }: { url?: string; className?: 
   const [state, setState] = useState<State>('connecting');
   const [attempt, setAttempt] = useState(0);
   const live = state === 'live';
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   const retryNow = () => {
     setState('connecting');
@@ -41,20 +44,24 @@ export function CameraFeed({ url, className = '' }: { url?: string; className?: 
     };
   }, [streamUrl, state]);
 
-  // A browser keeps showing the last frame when the Pi vanishes mid-stream, with no
-  // error. So while live, check now and then that the Pi still answers.
+  // A browser keeps showing the last frame when the stream goes quiet, with no error.
+  // So while live (or stalled), check now and then that new pictures are still coming.
+  const watching = state === 'live' || state === 'stalled';
   useEffect(() => {
-    const root = streamUrl && serverRoot(streamUrl);
-    if (!root || !live) return;
-    const timer = setInterval(() => {
-      if (document.hidden) return;
-      // no-cors: we only need to know the server answered, not read the reply
-      fetch(root, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) }).catch(() =>
-        setState('offline'),
-      );
+    if (!streamUrl || !watching) return;
+    const memory = newHealthMemory();
+    let busy = false;
+    const timer = setInterval(async () => {
+      if (document.hidden || busy) return;
+      busy = true;
+      const health = await checkCamera(streamUrl, memory);
+      busy = false;
+      if (health === 'gone') setState('offline');
+      else if (health === 'stalled') setState('stalled');
+      else if (stateRef.current === 'stalled') retryNow(); // pictures again: reconnect for a clean stream
     }, CHECK_MS);
     return () => clearInterval(timer);
-  }, [streamUrl, live]);
+  }, [streamUrl, watching]);
 
   return (
     <figure
@@ -75,7 +82,13 @@ export function CameraFeed({ url, className = '' }: { url?: string; className?: 
         {!live && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-2 text-center text-card">
             <span className="font-hand text-lg leading-tight">
-              {!streamUrl ? 'camera turned off' : state === 'connecting' ? 'looking for the camera…' : 'camera offline, retrying…'}
+              {!streamUrl
+                ? 'camera turned off'
+                : state === 'connecting'
+                  ? 'looking for the camera…'
+                  : state === 'stalled'
+                    ? 'camera paused, waiting for pictures…'
+                    : 'camera offline, retrying…'}
             </span>
             {streamUrl && state === 'offline' && (
               <span className="hidden break-all font-mono text-[10px] leading-snug text-card/60 sm:block">{streamUrl}</span>
