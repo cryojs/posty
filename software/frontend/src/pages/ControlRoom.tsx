@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { setLoggedIn } from '../auth';
 import { BRAND } from '../brand';
 import { Launch } from '../components/Launch';
@@ -10,6 +10,7 @@ import { DrivePanel } from '../components/dashboard/DrivePanel';
 import { MissionControls } from '../components/dashboard/MissionControls';
 import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
+import { LocateIntro } from '../components/locate/LocateIntro';
 import { MapScene } from '../components/map/MapScene';
 import { type Panel, rosbridgeUrl, useRobot } from '../robot/store';
 import planPoster from '../assets/eng_lg_plan.png';
@@ -137,6 +138,12 @@ export function ControlRoom({ demo }: { demo: boolean }) {
   const mode = demo ? 'sim' : new URLSearchParams(location.search).has('robot') ? 'ros' : (import.meta.env.VITE_ROBOT_MODE ?? 'sim');
   const [launching, launchDone] = useOncePerSession(LAUNCH_KEY);
   const [showPlan, setShowPlan] = useState(false);
+  // arriving from the landing page's Order button (or ?order) plays the globe zoom instead
+  const routeLocation = useLocation();
+  const [ordering, setOrdering] = useState(
+    () => !!(routeLocation.state as { order?: boolean } | null)?.order || new URLSearchParams(location.search).has('order'),
+  );
+  const mapPanel = useRef<HTMLDivElement>(null);
 
   useEffect(() => attach(mode, { demo }), [attach, mode, demo]);
   useShortcuts();
@@ -146,7 +153,22 @@ export function ControlRoom({ demo }: { demo: boolean }) {
 
   return (
     <div className="flex h-dvh flex-col">
-      {launching && (
+      {ordering && (
+        <LocateIntro
+          ready={connected || !!error}
+          plan={plan}
+          target={mapPanel}
+          onDone={() => {
+            setOrdering(false);
+            launchDone();
+            // so a reload doesn't replay it
+            const q = new URLSearchParams(routeLocation.search);
+            q.delete('order');
+            navigate({ pathname: routeLocation.pathname, search: q.size ? `?${q}` : '' }, { replace: true, state: null });
+          }}
+        />
+      )}
+      {launching && !ordering && (
         <Launch
           ready={connected || !!error}
           waitingText={`calling ${BRAND.name.toLowerCase()}…`}
@@ -223,7 +245,7 @@ export function ControlRoom({ demo }: { demo: boolean }) {
 
       {plan && (
         <main data-floor={floor} className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <div className="h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
+          <div ref={mapPanel} className="h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
             <MapScene plan={plan} />
           </div>
           <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-ink/80 bg-paper-2/50 p-4 lg:w-[380px] lg:border-l-2 [&>*]:shrink-0">
