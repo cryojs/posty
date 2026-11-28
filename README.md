@@ -15,7 +15,7 @@ hardware/                            the robot itself (the HotelBot repo, pulled
 └── documentation.html               index of the interactive diagrams (open it locally)
 software/
 ├── slam/hotelbot_slam/              ROS 2 package on the Pi: ESP32 bridge, odometry, mapping, localization, Nav2
-├── voice/                           the VoiceOS integration: talk to Posty (deliver, where is it, stop, go home)
+├── voice/                           the VoiceOS integration: talk to Posty (deliver, go there, where is it, stop, go home)
 ├── map/                             the ENG lower ground floor map and its named destinations
 └── frontend/                        the web control room: deliveries, remote control, motors, live map
 docs/
@@ -27,7 +27,7 @@ docs/
 
 The ESP32 runs both wheel-speed loops and counts each wheel's Hall transitions. The Raspberry Pi talks to it over one USB cable (protocol v1): it streams wheel speeds 25 times a second while the motors are armed, and it turns the counts into odometry. On the Pi, ROS 2 builds a map with slam_toolbox, localizes with AMCL and drives deliveries with Nav2. The web control room talks to the Pi through rosbridge. You pick a room or steer by remote control, turn the motors on and off, and watch the robot and its lidar on the floor plan.
 
-Voice goes through the same door. VoiceOS turns speech into a tool call (`deliver_to`, `where_is_posty`, `stop_posty`, `send_posty_home`), and `software/voice` sends it to the robot over rosbridge. Every command and Posty's reply also shows in the control room: a "Posty heard…" banner over the map, a voice tab and the logbook. Voice can send, stop and ask, but it never turns the motors on.
+Voice goes through the same door. VoiceOS turns speech into a tool call (`deliver_to`, `send_posty_there`, `what_am_i_pointing_at`, `where_is_posty`, `stop_posty`, `send_posty_home`), and `software/voice` sends it to the robot over rosbridge. The control room tells the voice side what you're pointing at on the map, so you can point at a room and say "Posty, go there". Every command and Posty's reply also shows in the control room: a "Posty heard…" banner over the map, a voice tab and the logbook. You can also talk to Posty right in the control room: click the mic or hold **V**. Voice can send, stop and ask, but it never turns the motors on.
 
 The motors start off, and a person has to turn them on. Any stop, fault or lost link turns them off again. [docs/system.md](docs/system.md) has the full map, and [docs/bringup.md](docs/bringup.md) has the bring-up checklist.
 

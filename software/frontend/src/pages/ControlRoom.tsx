@@ -11,7 +11,7 @@ import { DrivePanel } from '../components/dashboard/DrivePanel';
 import { MissionControls } from '../components/dashboard/MissionControls';
 import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
-import { VoiceBanner } from '../components/dashboard/Voice';
+import { PointerHint, VoiceBanner } from '../components/dashboard/Voice';
 import { MapScene } from '../components/map/MapScene';
 import { type Panel, rosbridgeUrl, useRobot } from '../robot/store';
 import planPoster from '../assets/eng_lg_plan.png';
@@ -67,7 +67,7 @@ function Shortcuts() {
     <details className="text-ink-faint">
       <summary className="cursor-pointer list-none font-mono text-[10px] uppercase tracking-widest hover:text-ink-soft">keyboard shortcuts</summary>
       <p className="mt-1 font-mono text-[10px] leading-relaxed">
-        1–0 pick a room · ⏎ send · space stop · esc never mind · h home · f follow · wasd look around (drives on the drive tab)
+        1–0 pick a room · ⏎ send · space stop · esc never mind · h home · f follow · hold v talk to {BRAND.short} · wasd look around (drives on the drive tab)
       </p>
     </details>
   );
@@ -228,6 +228,7 @@ export function ControlRoom({ demo }: { demo: boolean }) {
           <div className="relative h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
             <MapScene plan={plan} />
             <VoiceBanner />
+            <PointerHint />
           </div>
           <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-ink/80 bg-paper-2/50 p-4 lg:w-[380px] lg:border-l-2 [&>*]:shrink-0">
             <CameraFeed plan={plan} streamUrl={client?.isSimulated ? undefined : cameraUrl()} />
