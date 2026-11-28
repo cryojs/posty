@@ -13,7 +13,7 @@ import { clamp01, easeInOut, easeOutBack, now, prefersReducedMotion, smooth } fr
 import { type Station, STATIONS, closestStation } from './stations';
 import {
   IN_HANDOFF,
-  OUT_FROM,
+  OUT_TO,
   OUT_TIME,
   type TmuMap,
   drawTmu,
@@ -22,15 +22,14 @@ import {
   inVh,
   loadTmuMap,
   mapView,
-  outVh,
   planImage,
 } from './tmuZoom';
 
 /**
- * The Order transition's first half, laid over the home page's paper downtown.
+ * The Order transition's first half, laid over the home page's paper Paris.
  *
- *   leave      the town camera pulls up and away (HomeScene) and the paper map fades in
- *   out        one zoom out: street → city → province → the paper earth in space
+ *   leave      the town camera pulls up and away and the paper earth over Paris fades in
+ *   out        one zoom out from Paris to the whole paper earth in space
  *   search     "searching for location…": the globe turns, its network of routes pulsing
  *   toUser     found you: turn to you and drop a pin
  *   toStation  "searching for posty bot…": the route lights up to the closest station
@@ -63,8 +62,10 @@ interface Timeline {
   userAt: number | null;
   stationAt: number | null;
   arc: number;
-  /** the paper map fading in over the town at the start */
+  /** the paper map, under the globe on the way down to the floor plan */
   mapIn: number;
+  /** the paper earth over Paris fading in over the city at the start */
+  cover: number;
   /** the network of routes on the globe */
   net: number;
   mapReady: boolean;
@@ -74,6 +75,14 @@ interface Timeline {
 }
 
 const NEAR_KM = 1;
+/** The home page's paper city is Paris; the flight starts there. */
+const PARIS = { lat: 48.8584, lon: 2.2945 };
+/** How much ground fills the screen when the globe takes over from the city (m). */
+const PARIS_VH = 2.6e6;
+const parisDir = () => latLonToVector(PARIS.lat, PARIS.lon);
+const parisOutVh = (t: number) => Math.exp(Math.log(PARIS_VH) + (Math.log(OUT_TO) - Math.log(PARIS_VH)) * (1 - (1 - clamp01(t / OUT_TIME)) ** 2));
+/** The flight comes close to the globe, so it gets a finer paper earth than the home page's (18). */
+const GLOBE_DETAIL = 40;
 /** pins and the route stand on the paper, which is folded up to ~4% above radius 1 */
 const SURFACE = 1.04;
 const USER_DISTANCE = 2.8;
@@ -83,18 +92,18 @@ const Y = new THREE.Vector3(0, 1, 0);
 
 function newTimeline(): Timeline {
   const station = STATIONS[0];
-  const dir = latLonToVector(station.lat, station.lon);
+  const dir = parisDir();
   return {
     phase: 'idle',
     at: now(),
     dir,
-    distance: globeDistance(OUT_FROM),
+    distance: globeDistance(PARIS_VH),
     lift: 0,
     fov: FLY_FOV,
     roll: 0,
     from: dir.clone(),
-    fromDistance: globeDistance(OUT_FROM),
-    vh: OUT_FROM,
+    fromDistance: globeDistance(PARIS_VH),
+    vh: PARIS_VH,
     user: null,
     station,
     km: 0,
@@ -102,6 +111,7 @@ function newTimeline(): Timeline {
     stationAt: null,
     arc: 0,
     mapIn: 0,
+    cover: 0,
     net: 0,
     mapReady: false,
     inStart: 0,
@@ -142,15 +152,17 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
       if (ordering) go('leave');
       break;
     case 'leave':
-      // the town camera is pulling up; the map fades in over it and takes over the zoom
-      T.mapIn = smooth(LEAVE_TIME * 0.45, LEAVE_TIME, age);
-      T.vh = OUT_FROM;
+      // the city camera is pulling up; the paper earth over Paris fades in over it
+      T.cover = smooth(LEAVE_TIME * 0.3, LEAVE_TIME * 0.95, age);
+      T.vh = PARIS_VH;
+      T.dir.copy(parisDir());
+      T.distance = globeDistance(T.vh);
       if (age >= LEAVE_TIME * 0.75) go('out');
       break;
     case 'out':
-      T.mapIn = Math.max(T.mapIn, smooth(-LEAVE_TIME * 0.3, LEAVE_TIME * 0.25, age));
-      T.vh = outVh(age);
-      T.dir.copy(stationDir(T));
+      T.cover = Math.max(T.cover, smooth(-LEAVE_TIME * 0.45, LEAVE_TIME * 0.2, age));
+      T.vh = parisOutVh(age);
+      T.dir.copy(parisDir());
       T.distance = globeDistance(T.vh);
       T.net = smooth(OUT_TIME * 0.6, OUT_TIME, age);
       if (age >= OUT_TIME) go('search');
@@ -196,6 +208,7 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
     }
     case 'in':
       // one zoom from here to the control room's camera; the home page draws it down to the floor plan
+      T.mapIn = 1;
       T.vh = inVh(age);
       T.dir.copy(stationDir(T));
       T.distance = globeDistance(T.vh);
@@ -532,8 +545,9 @@ export function LandingGlobe({
       const t = now();
       step(tl, t, Math.min(0.05, t - last), orderingRef.current);
       last = t;
-      const zooming = tl.phase === 'leave' || tl.phase === 'out' || tl.phase === 'in' || tl.phase === 'landed';
-      const g = tl.phase === 'idle' ? 0 : zooming ? globeAlpha(tl.vh) : 1;
+      const leaving = tl.phase === 'leave' || tl.phase === 'out';
+      const zooming = tl.phase === 'in' || tl.phase === 'landed';
+      const g = tl.phase === 'idle' ? 0 : leaving ? tl.cover : zooming ? globeAlpha(tl.vh) : 1;
       if (space.current) space.current.style.opacity = String(g);
       if (globe.current) globe.current.style.opacity = String(g);
       const mapAlpha = zooming ? tl.mapIn * (1 - g) : 0;
@@ -557,7 +571,12 @@ export function LandingGlobe({
         } else if (level.current) level.current.style.opacity = '0';
       }
       if (credit.current) credit.current.style.opacity = String(mapAlpha);
-      if (!covered && tl.mapIn >= 1) {
+      if (level.current && leaving) {
+        // "paris" while we rise out of the city
+        level.current.textContent = 'paris';
+        level.current.style.opacity = String(g * (1 - smooth(0.25, 0.7, (now() - tl.at) / OUT_TIME + (tl.phase === 'leave' ? -1 : 0))));
+      }
+      if (!covered && (tl.mapIn >= 1 || tl.cover >= 1)) {
         covered = true;
         cb.current.onCovered();
       }
@@ -599,7 +618,7 @@ export function LandingGlobe({
           <GlobeRig T={tl} />
           <GlobeLights />
           {/* the camera does the turning and tilting, so the globe sits square */}
-          <PaperEarth speed={0} startLongitude={0} lean={0} tilt={0} />
+          <PaperEarth speed={0} startLongitude={0} lean={0} tilt={0} detail={GLOBE_DETAIL} />
           <Network T={tl} />
           {located && tl.user && (
             <>

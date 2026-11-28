@@ -84,7 +84,12 @@ export type PaperEarthOptions = {
  * Builds the folded paper earth as one non-indexed geometry with per-face colours
  * (use with `vertexColors` + `flatShading`).
  */
-export function buildPaperEarth({ detail = 18, landHeight = 0.022, fold = 0.03 }: PaperEarthOptions = {}): BufferGeometry {
+export function buildPaperEarth({
+  detail = 18,
+  // finer globes get gentler folds, so the facets keep their shape instead of turning spiky
+  landHeight = 0.022 * Math.min(1, Math.sqrt(18 / detail)),
+  fold = 0.03 * Math.min(1, 18 / detail),
+}: PaperEarthOptions = {}): BufferGeometry {
   const base = new IcosahedronGeometry(1, detail);
   const src = base.getAttribute('position');
   const faces = src.count / 3;

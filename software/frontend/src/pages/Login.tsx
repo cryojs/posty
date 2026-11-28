@@ -79,7 +79,6 @@ export function Login() {
             {busy ? 'checking…' : 'let me in'}
           </button>
           <p className="text-center font-hand text-lg leading-snug text-ink-faint">
-            {devBypass && <>(dev mode, no Supabase keys in .env.local: anything gets you in.) </>}
             {!supabase && !devBypass && <>(login isn’t set up on this site yet.) </>}
             <Link to="/demo" className="text-mail-blue underline decoration-wavy underline-offset-4">
               just want to look? try the demo
