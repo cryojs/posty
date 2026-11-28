@@ -50,7 +50,7 @@ export function PaperLoader({ ready, label = 'folding paris…' }: { ready: bool
         </div>
         <p className="paper-title mb-2 text-5xl">
           {[...BRAND.short].map((ch, i) => (
-            <span key={i} style={{ color: ['#d64534', '#2f5aa8', '#f2b632', '#3f7d4e', '#d64534'][i % 5] }}>
+            <span key={i} style={{ color: i % 2 ? '#2f5aa8' : '#d64534' }}>
               {ch}
             </span>
           ))}

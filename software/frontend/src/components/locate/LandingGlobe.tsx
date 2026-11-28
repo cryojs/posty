@@ -13,7 +13,7 @@ import { clamp01, easeInOut, easeOutBack, now, prefersReducedMotion, smooth } fr
 import { type Station, STATIONS, closestStation } from './stations';
 import {
   IN_HANDOFF,
-  OUT_TO,
+  OUT_FROM,
   OUT_TIME,
   type TmuMap,
   drawTmu,
@@ -22,14 +22,16 @@ import {
   inVh,
   loadTmuMap,
   mapView,
+  outVh,
   planImage,
 } from './tmuZoom';
+import { type ParisMap, drawParis, loadParisMap, parisView } from './parisZoom';
 
 /**
  * The Order transition's first half, laid over the home page's paper Paris.
  *
- *   leave      the town camera pulls up and away and the paper earth over Paris fades in
- *   out        one zoom out from Paris to the whole paper earth in space
+ *   leave      the city camera pulls up and away and the paper map of Paris fades in over it
+ *   out        one zoom out, level by level: the Eiffel Tower's streets → Paris → France → the earth
  *   search     "searching for location…": the globe turns, its network of routes pulsing
  *   toUser     found you: turn to you and drop a pin
  *   toStation  "searching for posty bot…": the route lights up to the closest station
@@ -62,10 +64,8 @@ interface Timeline {
   userAt: number | null;
   stationAt: number | null;
   arc: number;
-  /** the paper map, under the globe on the way down to the floor plan */
+  /** the paper map fading in over the city at the start */
   mapIn: number;
-  /** the paper earth over Paris fading in over the city at the start */
-  cover: number;
   /** the network of routes on the globe */
   net: number;
   mapReady: boolean;
@@ -77,10 +77,7 @@ interface Timeline {
 const NEAR_KM = 1;
 /** The home page's paper city is Paris; the flight starts there. */
 const PARIS = { lat: 48.8584, lon: 2.2945 };
-/** How much ground fills the screen when the globe takes over from the city (m). */
-const PARIS_VH = 2.6e6;
 const parisDir = () => latLonToVector(PARIS.lat, PARIS.lon);
-const parisOutVh = (t: number) => Math.exp(Math.log(PARIS_VH) + (Math.log(OUT_TO) - Math.log(PARIS_VH)) * (1 - (1 - clamp01(t / OUT_TIME)) ** 2));
 /** The flight comes close to the globe, so it gets a finer paper earth than the home page's (18). */
 const GLOBE_DETAIL = 40;
 /** pins and the route stand on the paper, which is folded up to ~4% above radius 1 */
@@ -97,13 +94,13 @@ function newTimeline(): Timeline {
     phase: 'idle',
     at: now(),
     dir,
-    distance: globeDistance(PARIS_VH),
+    distance: globeDistance(OUT_FROM),
     lift: 0,
     fov: FLY_FOV,
     roll: 0,
     from: dir.clone(),
-    fromDistance: globeDistance(PARIS_VH),
-    vh: PARIS_VH,
+    fromDistance: globeDistance(OUT_FROM),
+    vh: OUT_FROM,
     user: null,
     station,
     km: 0,
@@ -111,7 +108,6 @@ function newTimeline(): Timeline {
     stationAt: null,
     arc: 0,
     mapIn: 0,
-    cover: 0,
     net: 0,
     mapReady: false,
     inStart: 0,
@@ -152,16 +148,15 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
       if (ordering) go('leave');
       break;
     case 'leave':
-      // the city camera is pulling up; the paper earth over Paris fades in over it
-      T.cover = smooth(LEAVE_TIME * 0.3, LEAVE_TIME * 0.95, age);
-      T.vh = PARIS_VH;
+      // the city camera is pulling up; the paper map of Paris fades in over it and takes over the zoom
+      T.mapIn = smooth(LEAVE_TIME * 0.45, LEAVE_TIME, age);
+      T.vh = OUT_FROM;
       T.dir.copy(parisDir());
-      T.distance = globeDistance(T.vh);
       if (age >= LEAVE_TIME * 0.75) go('out');
       break;
     case 'out':
-      T.cover = Math.max(T.cover, smooth(-LEAVE_TIME * 0.45, LEAVE_TIME * 0.2, age));
-      T.vh = parisOutVh(age);
+      T.mapIn = Math.max(T.mapIn, smooth(-LEAVE_TIME * 0.3, LEAVE_TIME * 0.25, age));
+      T.vh = outVh(age);
       T.dir.copy(parisDir());
       T.distance = globeDistance(T.vh);
       T.net = smooth(OUT_TIME * 0.6, OUT_TIME, age);
@@ -208,7 +203,6 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
     }
     case 'in':
       // one zoom from here to the control room's camera; the home page draws it down to the floor plan
-      T.mapIn = 1;
       T.vh = inVh(age);
       T.dir.copy(stationDir(T));
       T.distance = globeDistance(T.vh);
@@ -487,6 +481,7 @@ export function LandingGlobe({
   const level = useRef<HTMLDivElement>(null);
   const credit = useRef<HTMLParagraphElement>(null);
   const mapData = useRef<TmuMap | null>(null);
+  const parisData = useRef<ParisMap | null>(null);
   const youTag = useRef<HTMLDivElement>(null);
   const stationTag = useRef<HTMLDivElement>(null);
   const orderingRef = useRef(ordering);
@@ -498,6 +493,7 @@ export function LandingGlobe({
   useEffect(() => {
     const t = setTimeout(() => {
       planImage();
+      void loadParisMap().then((d) => (parisData.current = d));
       void loadTmuMap().then((d) => {
         mapData.current = d;
         T.current.mapReady = true;
@@ -545,9 +541,10 @@ export function LandingGlobe({
       const t = now();
       step(tl, t, Math.min(0.05, t - last), orderingRef.current);
       last = t;
-      const leaving = tl.phase === 'leave' || tl.phase === 'out';
-      const zooming = tl.phase === 'in' || tl.phase === 'landed';
-      const g = tl.phase === 'idle' ? 0 : leaving ? tl.cover : zooming ? globeAlpha(tl.vh) : 1;
+      // on the way out the map is Paris; on the way in it's the station
+      const paris = tl.phase === 'leave' || tl.phase === 'out';
+      const zooming = paris || tl.phase === 'in' || tl.phase === 'landed';
+      const g = tl.phase === 'idle' ? 0 : zooming ? globeAlpha(tl.vh) : 1;
       if (space.current) space.current.style.opacity = String(g);
       if (globe.current) globe.current.style.opacity = String(g);
       const mapAlpha = zooming ? tl.mapIn * (1 - g) : 0;
@@ -555,7 +552,6 @@ export function LandingGlobe({
       if (c) {
         c.style.opacity = String(mapAlpha);
         if (mapAlpha > 0.001) {
-          const view = mapView(tl.vh);
           const dpr = Math.min(2, window.devicePixelRatio || 1);
           const w = c.clientWidth;
           const h = c.clientHeight;
@@ -563,20 +559,25 @@ export function LandingGlobe({
           if (c.height !== Math.round(h * dpr)) c.height = Math.round(h * dpr);
           const ctx = c.getContext('2d')!;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          drawTmu(ctx, mapData.current, view, w, h);
-          if (level.current) {
-            level.current.textContent = view.label;
-            level.current.style.opacity = String(view.plan < 0.5 ? mapAlpha : 0);
+          if (paris) {
+            const view = parisView(tl.vh);
+            drawParis(ctx, parisData.current, view, w, h);
+            if (level.current) {
+              level.current.textContent = view.label;
+              level.current.style.opacity = String(mapAlpha);
+            }
+          } else {
+            const view = mapView(tl.vh);
+            drawTmu(ctx, mapData.current, view, w, h);
+            if (level.current) {
+              level.current.textContent = view.label;
+              level.current.style.opacity = String(view.plan < 0.5 ? mapAlpha : 0);
+            }
           }
         } else if (level.current) level.current.style.opacity = '0';
       }
       if (credit.current) credit.current.style.opacity = String(mapAlpha);
-      if (level.current && leaving) {
-        // "paris" while we rise out of the city
-        level.current.textContent = 'paris';
-        level.current.style.opacity = String(g * (1 - smooth(0.25, 0.7, (now() - tl.at) / OUT_TIME + (tl.phase === 'leave' ? -1 : 0))));
-      }
-      if (!covered && (tl.mapIn >= 1 || tl.cover >= 1)) {
+      if (!covered && tl.mapIn >= 1) {
         covered = true;
         cb.current.onCovered();
       }

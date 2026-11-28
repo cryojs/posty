@@ -13,7 +13,7 @@ import { clamp01, smooth } from './motion';
  * (© OpenStreetMap contributors, ODbL) and Natural Earth (public domain).
  */
 
-type Lines = number[][];
+export type Lines = number[][];
 export interface TmuMap {
   center: [number, number];
   province: { q: number; land: Lines; lakes: Lines; borders: Lines; provinces: Lines };
@@ -92,9 +92,9 @@ export const HANDOFF_VH = 240;
 /** The control room's follow camera, as meters on screen (it sits ~13.9 m from the robot). */
 export const END_VH = 13.93 * 2 * Math.tan((22.5 * Math.PI) / 180);
 
-const lg = Math.log;
+export const lg = Math.log;
 /** 0 → 1 as vh shrinks from a to b (log scale) */
-const down = (vh: number, a: number, b: number) => smooth(lg(a), lg(b), lg(vh));
+export const down = (vh: number, a: number, b: number) => smooth(lg(a), lg(b), lg(vh));
 
 /** How much of the globe shows at `vh` (the paper map covers the rest). */
 export const globeAlpha = (vh: number) => 1 - down(vh, GLOBE_BAND[1], GLOBE_BAND[0]);
@@ -164,12 +164,12 @@ export const IN_HANDOFF = (() => {
 
 /* ───────────────────────── drawing ───────────────────────── */
 
-const INK = COLORS.ink;
-const SEA = EARTH_COLORS.ocean[1];
-const GREEN = EARTH_COLORS.green[0];
-const PAPER = COLORS.background;
+export const INK = COLORS.ink;
+export const SEA = EARTH_COLORS.ocean[1];
+export const GREEN = EARTH_COLORS.green[0];
+export const PAPER = COLORS.background;
 
-interface Pen {
+export interface Pen {
   ctx: CanvasRenderingContext2D;
   /** px per meter */
   k: number;
@@ -177,7 +177,7 @@ interface Pen {
   oy: number;
 }
 
-function path(p: Pen, flat: number[], q: number, close = false) {
+export function path(p: Pen, flat: number[], q: number, close = false) {
   const { ctx, k, ox, oy } = p;
   for (let i = 0; i < flat.length; i += 2) {
     const x = ox + flat[i] * q * k;
@@ -188,14 +188,14 @@ function path(p: Pen, flat: number[], q: number, close = false) {
   if (close) ctx.closePath();
 }
 
-function fill(p: Pen, rings: Lines, q: number, color: string) {
+export function fill(p: Pen, rings: Lines, q: number, color: string) {
   p.ctx.beginPath();
   for (const r of rings) path(p, r, q, true);
   p.ctx.fillStyle = color;
   p.ctx.fill();
 }
 
-function stroke(p: Pen, lines: Lines, q: number, color: string, width: number, dash: number[] = []) {
+export function stroke(p: Pen, lines: Lines, q: number, color: string, width: number, dash: number[] = []) {
   p.ctx.beginPath();
   for (const l of lines) path(p, l, q);
   p.ctx.strokeStyle = color;
@@ -205,7 +205,7 @@ function stroke(p: Pen, lines: Lines, q: number, color: string, width: number, d
   p.ctx.setLineDash([]);
 }
 
-function text(p: Pen, s: string, x: number, y: number, size: number, opts: { angle?: number; color?: string; italic?: boolean } = {}) {
+export function text(p: Pen, s: string, x: number, y: number, size: number, opts: { angle?: number; color?: string; italic?: boolean } = {}) {
   const { ctx, k, ox, oy } = p;
   ctx.save();
   ctx.translate(ox + x * k, oy - y * k);
@@ -264,7 +264,7 @@ const REACH = { city: 19e3, street: 950 };
 
 let scratch: HTMLCanvasElement | null = null;
 /** Draw a level on its own canvas, fade its edges out around `reach` meters from ENG, then lay it down. */
-function layer(ctx: CanvasRenderingContext2D, pen: Pen, width: number, height: number, alpha: number, reach: number, draw: (p: Pen) => void) {
+export function layer(ctx: CanvasRenderingContext2D, pen: Pen, width: number, height: number, alpha: number, reach: number, draw: (p: Pen) => void) {
   const c = ctx.canvas;
   scratch ??= document.createElement('canvas');
   if (scratch.width !== c.width || scratch.height !== c.height) {
@@ -379,7 +379,7 @@ function drawStreets(pen: Pen, d: TmuMap['street']) {
   }
 }
 
-function mix(a: string, b: string, t: number): string {
+export function mix(a: string, b: string, t: number): string {
   const pa = parseInt(a.slice(1), 16);
   const pb = parseInt(b.slice(1), 16);
   const c = [16, 8, 0].map((s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t));
