@@ -4,26 +4,45 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Line2 } from 'three-stdlib';
 import { BRAND } from '../../brand';
+import { LEAVE_TIME } from '../home/HomeScene';
 import { COLORS } from '../map/coords';
-import { clamp01, easeInOut, easeOutBack, now, prefersReducedMotion, smooth } from './motion';
 import { latLonToVector } from '../globe/earth';
 import { PaperEarth, SPACE_BACKGROUND } from '../globe/PaperEarth';
-import { FLY_FOV, PEEK, peekFraming, placeGlobeCamera } from './globeCamera';
+import { FLY_FOV, placeGlobeCamera } from './globeCamera';
+import { clamp01, easeInOut, easeOutBack, now, prefersReducedMotion, smooth } from './motion';
 import { type Station, STATIONS, closestStation } from './stations';
-import { HANDOFF_VH, type TmuMap, ZOOM_TIME, drawTmu, loadTmuMap, planImage, zoomAt } from './tmuZoom';
+import {
+  IN_HANDOFF,
+  OUT_FROM,
+  OUT_TIME,
+  type TmuMap,
+  drawTmu,
+  globeAlpha,
+  globeDistance,
+  inVh,
+  loadTmuMap,
+  mapView,
+  outVh,
+  planImage,
+} from './tmuZoom';
 
 /**
- * The home page's globe (Harry's PaperEarth). It idles, peeking up from the bottom like
- * PaperEarthScene's `peek` layout, until `ordering` turns on.
- * Then it turns to face the user while zooming in, swings to the closest station and
- * dives at it. Near the ground a paper map takes over and zooms level by level (province,
- * city, street) onto the floor plan (tmuZoom.ts), then it calls `onLanded`. The control
- * room picks up from that exact frame (see PlanLanding).
+ * The Order transition's first half, laid over the home page's paper downtown.
  *
- * Location never leaves the browser; if it's denied or slow we fly to the station anyway.
+ *   leave      the town camera pulls up and away (HomeScene) and the paper map fades in
+ *   out        one zoom out: street → city → province → the paper earth in space
+ *   search     "searching for location…": the globe turns, its network of routes pulsing
+ *   toUser     found you: turn to you and drop a pin
+ *   toStation  "searching for posty bot…": the route lights up to the closest station
+ *   in         one continuous zoom in: globe → province → city → street → floor plan
+ *
+ * At the floor plan it calls `onLanded` with the zoom's start time, and the control room
+ * carries the same zoom on into its 3D view (PlanLanding).
+ *
+ * Location never leaves the browser; if it's denied or slow we head to the station anyway.
  */
 
-type Phase = 'idle' | 'rise' | 'toUser' | 'toStation' | 'dive' | 'map' | 'landed';
+type Phase = 'idle' | 'leave' | 'out' | 'search' | 'toUser' | 'toStation' | 'in' | 'landed';
 
 interface Timeline {
   phase: Phase;
@@ -36,62 +55,56 @@ interface Timeline {
   roll: number;
   from: THREE.Vector3;
   fromDistance: number;
-  fromLift: number;
-  fromFov: number;
-  fromRoll: number;
-  /** canvas size, for the landing page framing */
-  width: number;
-  height: number;
+  /** meters of ground on screen, while zooming */
+  vh: number;
   user: { lat: number; lon: number; found: boolean } | null;
   station: Station;
   km: number;
   userAt: number | null;
   stationAt: number | null;
   arc: number;
-  /** opacity of the paper map, and of the globe under it */
-  map: number;
-  globe: number;
-  /** the map data has loaded */
+  /** the paper map fading in over the town at the start */
+  mapIn: number;
+  /** the network of routes on the globe */
+  net: number;
   mapReady: boolean;
+  /** when the zoom in started, shared with the control room */
+  inStart: number;
   skip: boolean;
 }
 
 const NEAR_KM = 1;
-/** where the camera ends up while flying: close enough to fill the screen */
-const FLY_DISTANCE = 2.3;
 /** pins and the route stand on the paper, which is folded up to ~4% above radius 1 */
 const SURFACE = 1.04;
-/** stop the dive where the screen shows as much ground as the map's first level (radii) */
-const DIVE_ALT = HANDOFF_VH / 6371e3 / (2 * Math.tan(THREE.MathUtils.degToRad(FLY_FOV / 2)));
+const USER_DISTANCE = 2.8;
+/** where the zoom in starts (inVh's IN_FROM) */
+const FLY_DISTANCE = 2.3;
 const Y = new THREE.Vector3(0, 1, 0);
 
 function newTimeline(): Timeline {
-  const dir = latLonToVector(PEEK.lat, PEEK.lon);
-  const f = peekFraming(1280, 800);
+  const station = STATIONS[0];
+  const dir = latLonToVector(station.lat, station.lon);
   return {
     phase: 'idle',
     at: now(),
     dir,
-    distance: PEEK.distance,
-    lift: f.lift,
-    fov: f.fov,
-    roll: PEEK.roll,
+    distance: globeDistance(OUT_FROM),
+    lift: 0,
+    fov: FLY_FOV,
+    roll: 0,
     from: dir.clone(),
-    fromDistance: PEEK.distance,
-    fromLift: f.lift,
-    fromFov: f.fov,
-    fromRoll: PEEK.roll,
-    width: 1280,
-    height: 800,
+    fromDistance: globeDistance(OUT_FROM),
+    vh: OUT_FROM,
     user: null,
-    station: STATIONS[0],
+    station,
     km: 0,
     userAt: null,
     stationAt: null,
     arc: 0,
-    map: 0,
-    globe: 1,
+    mapIn: 0,
+    net: 0,
     mapReady: false,
+    inStart: 0,
     skip: false,
   };
 }
@@ -114,48 +127,45 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
     T.at = t;
     T.from.copy(T.dir);
     T.fromDistance = T.distance;
-    T.fromLift = T.lift;
-    T.fromFov = T.fov;
-    T.fromRoll = T.roll;
-  };
-  /** ease from where the phase started toward the flying view */
-  const toFly = (e: number) => {
-    T.lift = T.fromLift * (1 - e);
-    T.roll = T.fromRoll * (1 - e);
-    T.fov = T.fromFov + (FLY_FOV - T.fromFov) * e;
-    T.distance = T.fromDistance + (FLY_DISTANCE - T.fromDistance) * e;
   };
 
   if (ordering && T.skip && T.phase !== 'landed') {
-    T.map = 1;
-    T.globe = 0;
+    T.mapIn = 1;
+    T.inStart = t - IN_HANDOFF;
+    T.vh = inVh(IN_HANDOFF);
     go('landed');
     return;
   }
 
   switch (T.phase) {
-    case 'idle': {
-      // the landing page: turning slowly west to east, framed like PaperEarthScene's peek
-      T.dir.applyAxisAngle(Y, -PEEK.spin * dt);
-      const f = peekFraming(T.width, T.height);
-      T.lift = f.lift;
-      T.fov = f.fov;
-      if (ordering) go(T.user ? 'toUser' : 'rise');
+    case 'idle':
+      if (ordering) go('leave');
       break;
-    }
-    case 'rise': {
-      // start coming up and in while the browser looks for the user
-      T.dir.applyAxisAngle(Y, -PEEK.spin * dt);
-      toFly(0.4 * easeInOut(clamp01(age / 1.2)));
-      if (T.user) go('toUser');
+    case 'leave':
+      // the town camera is pulling up; the map fades in over it and takes over the zoom
+      T.mapIn = smooth(LEAVE_TIME * 0.45, LEAVE_TIME, age);
+      T.vh = OUT_FROM;
+      if (age >= LEAVE_TIME * 0.75) go('out');
       break;
-    }
+    case 'out':
+      T.mapIn = Math.max(T.mapIn, smooth(-LEAVE_TIME * 0.3, LEAVE_TIME * 0.25, age));
+      T.vh = outVh(age);
+      T.dir.copy(stationDir(T));
+      T.distance = globeDistance(T.vh);
+      T.net = smooth(OUT_TIME * 0.6, OUT_TIME, age);
+      if (age >= OUT_TIME) go('search');
+      break;
+    case 'search':
+      // a slow turn west to east while the network pulses
+      T.dir.applyAxisAngle(Y, -0.25 * dt);
+      T.net = 1;
+      if (T.user && age >= 1.2) go('toUser');
+      break;
     case 'toUser': {
-      // one turn, straight at the user, while the globe comes into the screen
-      const p = clamp01(age / 2);
+      const p = clamp01(age / 1.6);
       const e = easeInOut(p);
       slerpDir(T.dir, T.from, userDir(T), e);
-      toFly(e);
+      T.distance = T.fromDistance + (USER_DISTANCE - T.fromDistance) * e;
       if (p >= 1) {
         T.userAt = t;
         go('toStation');
@@ -163,35 +173,34 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
       break;
     }
     case 'toStation': {
-      // a beat on "found you", then follow the route over to the station
+      // "searching for posty bot…": light the route over to the closest station
       const near = isNear(T);
-      const beat = T.user!.found ? 0.6 : 0.1;
-      const D = near ? 0.6 : 1.9;
+      const beat = T.user!.found ? 0.7 : 0.1;
+      const D = near ? 0.9 : 1.9;
       const p = clamp01((age - beat) / D);
+      const e = easeInOut(p);
       const a = userDir(T);
       const b = stationDir(T);
       if (T.stationAt == null && (near ? age >= beat : p > 0.8)) T.stationAt = t;
       if (!near) {
-        slerpDir(T.dir, a, b, easeInOut(p));
-        T.distance = T.fromDistance + Math.sin(Math.PI * p) * Math.min(1, a.angleTo(b) / 1.2) * 0.9;
+        slerpDir(T.dir, a, b, e);
         T.arc = clamp01(p * 1.25);
       } else T.dir.copy(b);
-      if (p >= 1 && age > beat + D + 0.5) go('dive');
+      const bump = near ? 0 : Math.sin(Math.PI * p) * Math.min(1, a.angleTo(b) / 1.2) * 0.7;
+      T.distance = T.fromDistance + (FLY_DISTANCE - T.fromDistance) * e + bump;
+      if (p >= 1 && age > beat + D + 0.5 && T.mapReady) {
+        T.inStart = t;
+        go('in');
+      }
       break;
     }
-    case 'dive': {
-      // straight down onto the station, to about a province's worth of ground
-      const p = clamp01(age / 1.7);
+    case 'in':
+      // one zoom from here to the control room's camera; the home page draws it down to the floor plan
+      T.vh = inVh(age);
       T.dir.copy(stationDir(T));
-      T.distance = 1 + (T.fromDistance - 1) * (DIVE_ALT / (T.fromDistance - 1)) ** smooth(0, 1, p);
-      if (p >= 1 && T.mapReady) go('map');
-      break;
-    }
-    case 'map':
-      // the paper map fades in over the globe at the same spot and scale, then zooms level by level
-      T.map = smooth(0, 0.5, age);
-      T.globe = 1 - smooth(0.3, 0.6, age);
-      if (age >= ZOOM_TIME) go('landed');
+      T.distance = globeDistance(T.vh);
+      T.net = 1 - smooth(0, 1.2, age);
+      if (age >= IN_HANDOFF) go('landed');
       break;
   }
 }
@@ -200,16 +209,11 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
 
 function GlobeRig({ T }: { T: Timeline }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
-  const size = useThree((s) => s.size);
-  useFrame(() => {
-    T.width = size.width;
-    T.height = size.height;
-    placeGlobeCamera(camera, T);
-  });
+  useFrame(() => placeGlobeCamera(camera, T));
   return null;
 }
 
-/** PaperEarthScene's lighting (soft fill, low sun from the upper left), but riding with the camera as it flies. */
+/** PaperEarthScene's lighting (soft fill, low sun from the upper left), riding with the camera as it flies. */
 function GlobeLights() {
   const light = useRef<THREE.DirectionalLight>(null);
   const right = useMemo(() => new THREE.Vector3(), []);
@@ -228,6 +232,90 @@ function GlobeLights() {
       <hemisphereLight args={['#dfe9ff', '#1a2140', 0.5]} />
       <directionalLight ref={light} intensity={2.1} />
     </>
+  );
+}
+
+/** Cities the delivery network links up while searching. */
+const CITIES: [number, number][] = [
+  [43.65, -79.38], [40.71, -74.0], [41.88, -87.63], [49.28, -123.12], [34.05, -118.24], [19.43, -99.13],
+  [45.5, -73.57], [-23.55, -46.63], [-34.6, -58.38], [4.71, -74.07], [51.51, -0.13], [48.86, 2.35],
+  [52.52, 13.4], [40.42, -3.7], [6.52, 3.38], [30.04, 31.24], [-1.29, 36.82], [-26.2, 28.05],
+  [25.2, 55.27], [19.08, 72.88], [55.76, 37.62], [39.9, 116.4], [35.68, 139.69], [1.35, 103.82],
+  [-33.87, 151.21], [37.57, 126.98], [13.76, 100.5], [64.15, -21.94],
+];
+/** a few ocean crossings on top of each city's two nearest neighbours */
+const LONG_HAULS: [number, number][] = [[0, 10], [1, 10], [4, 22], [10, 18], [18, 19], [23, 24], [7, 14], [3, 22], [11, 15], [21, 25]];
+
+/** Great-circle arc between two unit vectors, lifted off the paper in the middle. */
+function arcPoints(a: THREE.Vector3, b: THREE.Vector3, n = 40): THREE.Vector3[] {
+  const angle = a.angleTo(b);
+  const out: THREE.Vector3[] = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n;
+    out.push(slerpDir(new THREE.Vector3(), a, b, f).setLength(SURFACE + 0.01 + Math.sin(Math.PI * f) * Math.min(0.22, angle * 0.12)));
+  }
+  return out;
+}
+
+/** Glowing routes between cities, with light running along them while the network searches. */
+function Network({ T }: { T: Timeline }) {
+  const group = useRef<THREE.Group>(null);
+  const lines = useRef<(Line2 | null)[]>([]);
+  const dots = useMemo(() => new THREE.MeshBasicMaterial({ color: '#e6f7ff', transparent: true, opacity: 0 }), []);
+  const { arcs, nodes } = useMemo(() => {
+    const v = CITIES.map(([la, lo]) => latLonToVector(la, lo));
+    const pairs = new Set<string>();
+    v.forEach((a, i) => {
+      const nearest = v
+        .map((b, j) => [a.angleTo(b), j] as const)
+        .filter(([, j]) => j !== i)
+        .sort((x, y) => x[0] - y[0])
+        .slice(0, 2);
+      for (const [, j] of nearest) pairs.add(i < j ? `${i}-${j}` : `${j}-${i}`);
+    });
+    for (const [i, j] of LONG_HAULS) pairs.add(`${i}-${j}`);
+    const arcs = [...pairs].map((k) => {
+      const [i, j] = k.split('-').map(Number);
+      return arcPoints(v[i], v[j]);
+    });
+    return { arcs, nodes: v.map((p) => p.clone().setLength(SURFACE + 0.01)) };
+  }, []);
+
+  useFrame((_, dt) => {
+    if (group.current) group.current.visible = T.net > 0.01;
+    lines.current.forEach((l, i) => {
+      if (!l) return;
+      l.material.dashOffset -= dt * (0.35 + (i % 3) * 0.1);
+      l.material.opacity = T.net;
+    });
+    dots.opacity = T.net;
+  });
+
+  return (
+    <group ref={group} visible={false}>
+      {arcs.map((pts, i) => (
+        <Line
+          key={i}
+          ref={(l) => {
+            lines.current[i] = l as Line2 | null;
+          }}
+          points={pts}
+          color="#b8ebff"
+          lineWidth={2.4}
+          dashed
+          dashSize={0.06}
+          gapSize={0.04}
+          transparent
+          opacity={0}
+          depthWrite={false}
+        />
+      ))}
+      {nodes.map((p, i) => (
+        <mesh key={i} position={p} material={dots}>
+          <sphereGeometry args={[0.018, 10, 8]} />
+        </mesh>
+      ))}
+    </group>
   );
 }
 
@@ -279,7 +367,7 @@ function Pin({
     if (tag.current && head.current) {
       camDir.copy(camera.position).normalize();
       const facing = camDir.dot(normal) > 0.25;
-      tag.current.style.opacity = pop > 0.5 && facing && T.phase !== 'dive' && T.phase !== 'map' && T.phase !== 'landed' ? '1' : '0';
+      tag.current.style.opacity = pop > 0.5 && facing && T.phase !== 'in' && T.phase !== 'landed' ? '1' : '0';
       head.current.getWorldPosition(screen).project(camera);
       const x = ((screen.x + 1) / 2) * size.width;
       const y = ((1 - screen.y) / 2) * size.height;
@@ -311,17 +399,7 @@ function Pin({
 function RouteArc({ T }: { T: Timeline }) {
   const line = useRef<Line2>(null);
   const N = 72;
-  const pts = useMemo(() => {
-    const a = userDir(T);
-    const b = stationDir(T);
-    const angle = a.angleTo(b);
-    const out: THREE.Vector3[] = [];
-    for (let i = 0; i <= N; i++) {
-      const f = i / N;
-      out.push(slerpDir(new THREE.Vector3(), a, b, f).setLength(SURFACE + 0.012 + Math.sin(Math.PI * f) * Math.min(0.25, angle * 0.15)));
-    }
-    return out;
-  }, [T]);
+  const pts = useMemo(() => arcPoints(userDir(T), stationDir(T), N), [T]);
 
   useFrame(() => {
     const l = line.current;
@@ -358,18 +436,39 @@ function Stars() {
 }
 
 function caption(phase: Phase): string {
-  return phase === 'idle' || phase === 'landed' ? '' : `finding nearest ${BRAND.short}…`;
+  const name = BRAND.name.toLowerCase();
+  switch (phase) {
+    case 'search':
+    case 'toUser':
+      return 'searching for location…';
+    case 'toStation':
+      return `searching for ${name}…`;
+    case 'in':
+      return `found ${name}!`;
+    default:
+      return '';
+  }
 }
 
 const TAG =
   'pointer-events-none absolute left-0 top-0 whitespace-nowrap rounded-[4px_6px_5px_7px] border-2 border-ink bg-card px-2 font-hand text-xl leading-tight text-ink shadow-[2px_2px_0_var(--color-ink)] transition-opacity duration-300';
 
-export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLanded: (station: Station) => void }) {
+export function LandingGlobe({
+  ordering,
+  onCovered,
+  onLanded,
+}: {
+  ordering: boolean;
+  /** the map now covers the home page, so the town can stop drawing */
+  onCovered: () => void;
+  /** reached the floor plan; `inStart` is when the zoom in started (performance.now() seconds) */
+  onLanded: (inStart: number) => void;
+}) {
   const T = useRef<Timeline>(null as unknown as Timeline);
   T.current ??= newTimeline();
   const [phase, setPhase] = useState<Phase>('idle');
   const [located, setLocated] = useState(false);
-  const stars = useRef<HTMLDivElement>(null);
+  const space = useRef<HTMLDivElement>(null);
   const globe = useRef<HTMLDivElement>(null);
   const mapCanvas = useRef<HTMLCanvasElement>(null);
   const level = useRef<HTMLDivElement>(null);
@@ -379,10 +478,10 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
   const stationTag = useRef<HTMLDivElement>(null);
   const orderingRef = useRef(ordering);
   orderingRef.current = ordering;
-  const onLandedRef = useRef(onLanded);
-  onLandedRef.current = onLanded;
+  const cb = useRef({ onCovered, onLanded });
+  cb.current = { onCovered, onLanded };
 
-  // the zoom's map data and floor plan drawing, fetched once the landing page has settled
+  // the zoom's map data and floor plan drawing, fetched once the home page has settled
   useEffect(() => {
     const t = setTimeout(() => {
       planImage();
@@ -390,7 +489,7 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
         mapData.current = d;
         T.current.mapReady = true;
       });
-    }, 1200);
+    }, 1500);
     return () => clearTimeout(t);
   }, []);
 
@@ -411,11 +510,11 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
       tl.skip = true;
       return;
     }
-    const timer = setTimeout(fallback, 9000);
+    const timer = setTimeout(fallback, 12000);
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition((p) => settle(p.coords.latitude, p.coords.longitude, true), fallback, {
         enableHighAccuracy: false,
-        timeout: 8000,
+        timeout: 10000,
         maximumAge: 10 * 60 * 1000,
       });
     } else fallback();
@@ -427,19 +526,22 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
     const tl = T.current;
     let last = now();
     let raf = 0;
+    let covered = false;
     let landed = false;
     const loop = () => {
       const t = now();
       step(tl, t, Math.min(0.05, t - last), orderingRef.current);
       last = t;
-      if (globe.current) globe.current.style.opacity = String(tl.globe);
-      if (stars.current) stars.current.style.opacity = String(1 - tl.map);
-      if (credit.current) credit.current.style.opacity = String(tl.map);
+      const zooming = tl.phase === 'leave' || tl.phase === 'out' || tl.phase === 'in' || tl.phase === 'landed';
+      const g = tl.phase === 'idle' ? 0 : zooming ? globeAlpha(tl.vh) : 1;
+      if (space.current) space.current.style.opacity = String(g);
+      if (globe.current) globe.current.style.opacity = String(g);
+      const mapAlpha = zooming ? tl.mapIn * (1 - g) : 0;
       const c = mapCanvas.current;
       if (c) {
-        c.style.opacity = String(tl.map);
-        if (tl.phase === 'map' || tl.phase === 'landed') {
-          const view = zoomAt(tl.phase === 'map' ? t - tl.at : ZOOM_TIME);
+        c.style.opacity = String(mapAlpha);
+        if (mapAlpha > 0.001) {
+          const view = mapView(tl.vh);
           const dpr = Math.min(2, window.devicePixelRatio || 1);
           const w = c.clientWidth;
           const h = c.clientHeight;
@@ -450,14 +552,19 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
           drawTmu(ctx, mapData.current, view, w, h);
           if (level.current) {
             level.current.textContent = view.label;
-            level.current.style.opacity = tl.phase === 'map' && view.plan < 0.5 ? String(tl.map) : '0';
+            level.current.style.opacity = String(view.plan < 0.5 ? mapAlpha : 0);
           }
-        }
+        } else if (level.current) level.current.style.opacity = '0';
+      }
+      if (credit.current) credit.current.style.opacity = String(mapAlpha);
+      if (!covered && tl.mapIn >= 1) {
+        covered = true;
+        cb.current.onCovered();
       }
       setPhase(tl.phase);
       if (tl.phase === 'landed' && !landed) {
         landed = true;
-        onLandedRef.current(tl.station);
+        cb.current.onLanded(tl.inStart);
       }
       raf = requestAnimationFrame(loop);
     };
@@ -479,20 +586,21 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
 
   return (
     <div
-      className={`absolute inset-0 overflow-hidden ${ordering ? 'z-20 cursor-pointer' : ''}`}
-      style={{ background: SPACE_BACKGROUND }}
+      className={`absolute inset-0 overflow-hidden ${ordering ? 'z-20 cursor-pointer' : 'pointer-events-none'}`}
       onClick={ordering ? () => (T.current.skip = true) : undefined}
       role={ordering ? 'status' : undefined}
+      aria-hidden={!ordering}
     >
-      <div ref={stars} className="absolute inset-0">
+      <div ref={space} className="absolute inset-0" style={{ background: SPACE_BACKGROUND, opacity: 0 }}>
         <Stars />
       </div>
-      <div ref={globe} className="absolute inset-0">
-        <Canvas flat dpr={[1, 2]} gl={{ alpha: true, antialias: true }} camera={{ fov: tl.fov }}>
+      <div ref={globe} className="absolute inset-0" style={{ opacity: 0 }}>
+        <Canvas flat dpr={[1, 2]} frameloop={ordering ? 'always' : 'never'} gl={{ alpha: true, antialias: true }} camera={{ fov: FLY_FOV }}>
           <GlobeRig T={tl} />
           <GlobeLights />
           {/* the camera does the turning and tilting, so the globe sits square */}
           <PaperEarth speed={0} startLongitude={0} lean={0} tilt={0} />
+          <Network T={tl} />
           {located && tl.user && (
             <>
               {tl.user.found && <Pin T={tl} lat={tl.user.lat} lon={tl.user.lon} born={(t) => t.userAt} color="#ffe36e" tag={youTag} ping />}
@@ -514,11 +622,12 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
         <>
           <div
             ref={level}
-            className="absolute left-1/2 top-[9%] -translate-x-1/2 rotate-[-2deg] whitespace-nowrap rounded-[4px_6px_5px_7px] border-2 border-ink bg-card px-3 font-hand text-3xl text-ink shadow-[3px_3px_0_var(--color-ink)] transition-opacity duration-300"
+            className="absolute left-1/2 top-[9%] -translate-x-1/2 rotate-[-2deg] whitespace-nowrap rounded-[4px_6px_5px_7px] border-2 border-ink bg-card px-3 font-hand text-3xl text-ink shadow-[3px_3px_0_var(--color-ink)]"
             style={{ opacity: 0 }}
           />
           {text && (
             <p
+              key={text}
               aria-live="polite"
               className="fade-up absolute bottom-[10%] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-card/90 px-5 py-1 font-hand text-3xl text-ink shadow-[2px_3px_0_rgba(31,42,68,.5)] sm:text-4xl"
             >

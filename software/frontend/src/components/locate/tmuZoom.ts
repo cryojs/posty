@@ -2,7 +2,7 @@ import { engLgFloor } from '../../data/engLg';
 import { worldSize } from '../../lib/grid';
 import { COLORS } from '../map/coords';
 import { EARTH_COLORS } from '../globe/earth';
-import { clamp01, easeInOut, smooth } from './motion';
+import { clamp01, smooth } from './motion';
 
 /**
  * The TMU zoom: after the globe, a paper map that zooms level by level, province →
@@ -70,6 +70,35 @@ export const DOCK = planToLocal(plan.dock.x, plan.dock.y);
 
 /* ───────────────────────── the zoom ───────────────────────── */
 
+/*
+ * Everything is driven by one number, vh: how many meters of ground fill the screen top
+ * to bottom. The globe, each map level and the 3D floor are all just ranges of vh, so a
+ * zoom is one smooth curve of vh over time.
+ */
+
+const EARTH_R = 6371e3;
+/** the globe camera's field of view while flying (degrees); see globeCamera.ts */
+const GLOBE_FOV = 35;
+const GLOBE_TAN = Math.tan(((GLOBE_FOV / 2) * Math.PI) / 180);
+
+/** Globe camera distance from the center (in earth radii) that shows `vh` meters, and back. */
+export const globeDistance = (vh: number) => 1 + vh / (2 * EARTH_R * GLOBE_TAN);
+export const globeVh = (distance: number) => (distance - 1) * 2 * EARTH_R * GLOBE_TAN;
+
+/** Globe fully shown above this, the paper map fully shown below the first. */
+const GLOBE_BAND: [number, number] = [1.2e6, 1.8e6];
+/** Where the home page hands over to the control room: the floor plan fills the screen. */
+export const HANDOFF_VH = 240;
+/** The control room's follow camera, as meters on screen (it sits ~13.9 m from the robot). */
+export const END_VH = 13.93 * 2 * Math.tan((22.5 * Math.PI) / 180);
+
+const lg = Math.log;
+/** 0 → 1 as vh shrinks from a to b (log scale) */
+const down = (vh: number, a: number, b: number) => smooth(lg(a), lg(b), lg(vh));
+
+/** How much of the globe shows at `vh` (the paper map covers the rest). */
+export const globeAlpha = (vh: number) => 1 - down(vh, GLOBE_BAND[1], GLOBE_BAND[0]);
+
 export interface ZoomView {
   /** meters shown top to bottom of the screen */
   vh: number;
@@ -84,60 +113,54 @@ export interface ZoomView {
   label: string;
 }
 
-/** Each stop: how much of the world fills the screen, how long to get there, and how long to stay. */
-const STOPS = [
-  { vh: 1.4e6, zoom: 0, hold: 0.9, label: 'ontario' },
-  { vh: 30e3, zoom: 1.5, hold: 0.7, label: 'toronto' },
-  { vh: 1.0e3, zoom: 1.5, hold: 0.7, label: 'church st & gould st' },
-  { vh: 240, zoom: 1.4, hold: 0.35, label: 'ENG lower ground' },
-];
-/** Meters on screen top to bottom when the globe hands over (the first stop). */
-export const HANDOFF_VH = STOPS[0].vh;
-export const ZOOM_TIME = STOPS.reduce((t, s) => t + s.zoom + s.hold, 0);
-export const FINAL_VH = STOPS[STOPS.length - 1].vh;
-
-/** Fade in on the way down through [a, b] and out through [c, d] (all in meters on screen). */
-function band(vh: number, a: number, b: number, c = 0, d = 0) {
-  const l = Math.log(vh);
-  const fin = a ? smooth(Math.log(a), Math.log(b), l) : 1;
-  const fout = c ? 1 - smooth(Math.log(c), Math.log(d), l) : 1;
-  return fin * fout;
-}
-
-/** The view `t` seconds into the zoom. */
-export function zoomAt(t: number): ZoomView {
-  let vh = STOPS[0].vh;
-  let label = STOPS[0].label;
-  let last = 0; // progress through the final stretch onto the floor plan
-  let at = 0;
-  for (let i = 0; i < STOPS.length; i++) {
-    const s = STOPS[i];
-    const prev = STOPS[Math.max(0, i - 1)];
-    if (t < at + s.zoom) {
-      const p = easeInOut(clamp01((t - at) / s.zoom));
-      vh = Math.exp(Math.log(prev.vh) + (Math.log(s.vh) - Math.log(prev.vh)) * p);
-      label = p > 0.5 ? s.label : prev.label;
-      if (i === STOPS.length - 1) last = p;
-      break;
-    }
-    at += s.zoom;
-    vh = s.vh;
-    label = s.label;
-    if (i === STOPS.length - 1) last = 1;
-    at += s.hold;
-  }
-  const c = smooth(0, 1, last);
+/** What the paper map shows at `vh`: the levels cross-fade, and the center slides onto the dock at the end. */
+export function mapView(vh: number): ZoomView {
+  const c = down(vh, 2000, 300);
   return {
     vh,
     cx: DOCK[0] * c,
     cy: DOCK[1] * c,
-    province: band(vh, 0, 0, 150e3, 50e3),
-    city: band(vh, 400e3, 150e3, 4e3, 1.6e3),
-    street: band(vh, 8e3, 3e3, 520, 260),
-    plan: band(vh, 700, 330),
-    label,
+    province: 1 - down(vh, 150e3, 50e3),
+    city: down(vh, 400e3, 150e3) * (1 - down(vh, 4e3, 1.6e3)),
+    street: down(vh, 8e3, 3e3) * (1 - down(vh, 520, 260)),
+    plan: down(vh, 700, 330),
+    label: vh > 150e3 ? 'ontario' : vh > 4e3 ? 'toronto' : vh > 500 ? 'church st & gould st' : 'ENG lower ground',
   };
 }
+
+/** A smooth zoom between two vh values (log scale), shaped by `ease`. */
+function curve(t: number, duration: number, from: number, to: number, ease: (x: number) => number) {
+  return Math.exp(lg(from) + (lg(to) - lg(from)) * ease(clamp01(t / duration)));
+}
+const easeOut = (x: number) => 1 - (1 - x) * (1 - x);
+/** gentler at the ends than a cubic, so the landing doesn't creep */
+const easeInOutQuad = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
+
+/** Order → space: from downtown out to the whole globe. It starts at full speed, carrying on from the town camera's pull-up. */
+export const OUT_FROM = 900;
+export const OUT_TO = globeVh(3.5);
+export const OUT_TIME = 3;
+export const outVh = (t: number) => curve(t, OUT_TIME, OUT_FROM, OUT_TO, easeOut);
+
+/**
+ * Space → the robot: from the globe (camera 2.3 radii out) all the way down to the
+ * control room's camera in one go. The home page draws it down to HANDOFF_VH, the
+ * control room carries on from the same clock.
+ */
+export const IN_FROM = globeVh(2.3);
+export const IN_TIME = 7;
+export const inVh = (t: number) => curve(t, IN_TIME, IN_FROM, END_VH, easeInOutQuad);
+/** Seconds into the zoom-in when the home page hands over. */
+export const IN_HANDOFF = (() => {
+  let a = 0;
+  let b = IN_TIME;
+  for (let i = 0; i < 40; i++) {
+    const m = (a + b) / 2;
+    if (inVh(m) > HANDOFF_VH) a = m;
+    else b = m;
+  }
+  return b;
+})();
 
 /* ───────────────────────── drawing ───────────────────────── */
 

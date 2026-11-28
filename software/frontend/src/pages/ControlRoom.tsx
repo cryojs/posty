@@ -142,7 +142,7 @@ export function ControlRoom({ demo }: { demo: boolean }) {
   const [showPlan, setShowPlan] = useState(false);
   // arriving from the home page's Order button: finish its globe zoom on the floor plan
   const routeLocation = useLocation();
-  const [order, setOrder] = useState(() => (routeLocation.state as { order?: { station: string } } | null)?.order);
+  const [order, setOrder] = useState(() => (routeLocation.state as { order?: { inStart: number } } | null)?.order);
   const mapPanel = useRef<HTMLDivElement>(null);
 
   useEffect(() => attach(mode, { demo }), [attach, mode, demo]);
@@ -155,7 +155,7 @@ export function ControlRoom({ demo }: { demo: boolean }) {
     <div className="flex h-dvh flex-col">
       {order && (
         <PlanLanding
-          ready={connected || !!error}
+          inStart={order.inStart}
           plan={plan}
           target={mapPanel}
           onDone={() => {
