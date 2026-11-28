@@ -10,7 +10,7 @@ import { DrivePanel } from '../components/dashboard/DrivePanel';
 import { MissionControls } from '../components/dashboard/MissionControls';
 import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
-import { LocateIntro } from '../components/locate/LocateIntro';
+import { PlanLanding } from '../components/locate/PlanLanding';
 import { MapScene } from '../components/map/MapScene';
 import { type Panel, rosbridgeUrl, useRobot } from '../robot/store';
 import planPoster from '../assets/eng_lg_plan.png';
@@ -138,11 +138,9 @@ export function ControlRoom({ demo }: { demo: boolean }) {
   const mode = demo ? 'sim' : new URLSearchParams(location.search).has('robot') ? 'ros' : (import.meta.env.VITE_ROBOT_MODE ?? 'sim');
   const [launching, launchDone] = useOncePerSession(LAUNCH_KEY);
   const [showPlan, setShowPlan] = useState(false);
-  // arriving from the landing page's Order button (or ?order) plays the globe zoom instead
+  // arriving from the home page's Order button: finish its globe zoom on the floor plan
   const routeLocation = useLocation();
-  const [ordering, setOrdering] = useState(
-    () => !!(routeLocation.state as { order?: boolean } | null)?.order || new URLSearchParams(location.search).has('order'),
-  );
+  const [order, setOrder] = useState(() => (routeLocation.state as { order?: { station: string } } | null)?.order);
   const mapPanel = useRef<HTMLDivElement>(null);
 
   useEffect(() => attach(mode, { demo }), [attach, mode, demo]);
@@ -153,22 +151,21 @@ export function ControlRoom({ demo }: { demo: boolean }) {
 
   return (
     <div className="flex h-dvh flex-col">
-      {ordering && (
-        <LocateIntro
+      {order && (
+        <PlanLanding
           ready={connected || !!error}
           plan={plan}
+          stationId={order.station}
           target={mapPanel}
           onDone={() => {
-            setOrdering(false);
+            setOrder(undefined);
             launchDone();
             // so a reload doesn't replay it
-            const q = new URLSearchParams(routeLocation.search);
-            q.delete('order');
-            navigate({ pathname: routeLocation.pathname, search: q.size ? `?${q}` : '' }, { replace: true, state: null });
+            navigate(routeLocation, { replace: true, state: null });
           }}
         />
       )}
-      {launching && !ordering && (
+      {launching && !order && (
         <Launch
           ready={connected || !!error}
           waitingText={`calling ${BRAND.name.toLowerCase()}…`}

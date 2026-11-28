@@ -1,57 +1,42 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { BRAND } from '../brand';
-import { SiteHeader } from '../components/SiteChrome';
-import { HomeScene } from '../components/home/HomeScene';
+import { Logo } from '../components/doodles';
+import { LandingGlobe } from '../components/locate/LandingGlobe';
 
-const ICON = 'h-7 w-7 sm:h-9 sm:w-9';
-
-/** The control room is the one place the home page sends you. */
-const CONTROL_ROOM_ICON = (
-  <svg viewBox="0 0 32 32" className={ICON} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M4 8 L12 5 L20 8 L28 5 L28 24 L20 27 L12 24 L4 27 Z" />
-    <path d="M12 5 V24 M20 8 V27" />
-    <path d="M24 12 l0 .1" strokeWidth="5" className="text-mail-red" stroke="var(--color-mail-red)" />
-  </svg>
-);
-
+/**
+ * Out in space, with the paper globe peeking up from the bottom. It sits still until
+ * Order, then turns to find you, flies to the closest station and dives into the
+ * control room's floor plan.
+ */
 export function Home() {
-  const [ready, setReady] = useState(false);
-  const show = `transition-all duration-700 ${ready ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'}`;
+  const navigate = useNavigate();
+  const [ordering, setOrdering] = useState(false);
+  const ui = `transition-opacity duration-500 ${ordering ? 'pointer-events-none opacity-0' : 'opacity-100'}`;
 
   return (
     <div className="relative h-dvh overflow-hidden">
-      <div className="absolute inset-0">
-        <HomeScene onIntroDone={() => setReady(true)} />
-      </div>
+      <LandingGlobe ordering={ordering} onLanded={(station) => navigate('/demo', { state: { order: { station: station.id } } })} />
 
-      <div className={`pointer-events-none absolute inset-x-0 top-0 z-10 ${show}`}>
-        <SiteHeader />
-      </div>
-
-      <div className={`pointer-events-none absolute inset-x-0 top-[13%] px-4 text-center ${show}`}>
-        {/* soft paper glow so the headline stays readable over the town */}
-        <div className="absolute left-1/2 top-1/2 -z-10 h-[220%] w-[min(760px,100%)] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(ellipse_at_center,var(--color-paper)_35%,transparent_70%)]" />
-        <h1 className="text-4xl font-extrabold tracking-tight [text-shadow:0_0_18px_var(--color-paper),0_0_6px_var(--color-paper),0_0_2px_var(--color-paper)] sm:text-6xl">meet {BRAND.name.toLowerCase()}.</h1>
-        <p className="mt-2 text-lg font-medium text-ink-soft [text-shadow:0_0_12px_var(--color-paper),0_0_4px_var(--color-paper),0_0_2px_var(--color-paper)] sm:text-xl">{BRAND.tagline}</p>
-      </div>
-
-      <nav
-        className={`pointer-events-none absolute inset-x-0 bottom-10 flex justify-center px-4 sm:bottom-14 ${show}`}
-        style={{ transitionDelay: ready ? '150ms' : '0ms' }}
-      >
-        <Link
-          to="/demo"
-          style={{ rotate: '-2deg' }}
-          className="stamp pointer-events-auto block w-[60%] max-w-[15rem] drop-shadow-[2px_4px_0_rgba(31,42,68,.3)] transition-transform hover:-translate-y-1.5 hover:rotate-0 focus-visible:-translate-y-1.5"
-        >
-          <span className="flex h-full flex-col items-center gap-1 border-2 border-ink/70 bg-card px-2 py-3 text-center sm:py-4">
-            <span className="text-mail-red">{CONTROL_ROOM_ICON}</span>
-            <span className="text-sm font-bold leading-tight sm:text-lg">control room</span>
-            <span className="hidden font-hand text-lg leading-none text-ink-soft sm:block">try the demo</span>
-          </span>
+      <header className={`absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 py-3 sm:px-6 ${ui}`}>
+        <Link to="/" aria-label={`${BRAND.site} home`} className="rounded-[10px_14px_9px_13px] bg-card px-2 py-1">
+          <Logo />
         </Link>
-      </nav>
+        <Link to="/login" className="btn-paper px-3 py-1 text-sm">
+          log in
+        </Link>
+      </header>
+
+      <div className={`absolute inset-x-0 top-[14%] z-10 flex flex-col items-center px-4 text-center ${ui}`}>
+        <h1 className="text-4xl font-extrabold tracking-tight text-card sm:text-6xl">meet {BRAND.name.toLowerCase()}.</h1>
+        <p className="mt-2 text-lg font-medium text-card/75 sm:text-xl">{BRAND.tagline}</p>
+        <button onClick={() => setOrdering(true)} className="btn-stamp mt-8 px-8 py-3 text-xl sm:text-2xl">
+          order
+        </button>
+        <Link to="/demo" className="mt-4 font-hand text-xl text-card/70 underline decoration-wavy underline-offset-4 hover:text-card">
+          or just look around the control room
+        </Link>
+      </div>
     </div>
   );
 }
