@@ -57,7 +57,10 @@ class Places:
                 _LABELS[key] = str(item['name'])
             except (KeyError, TypeError, ValueError):
                 continue  # one bad entry shouldn't hide the rest
-        self.points = {**points, **self.rooms}
+        # the floor-plan rooms only mean something on this map when align_maps has placed the plan on it;
+        # on a bare SLAM map with landmarks (like the control room shows it) they'd be out in the void
+        rooms = self.rooms if alignment.aligned or not points else {}
+        self.points = {**points, **rooms}
 
     def landmarks(self):
         return [key for key in self.points if key.startswith(LANDMARK)]
@@ -76,7 +79,7 @@ class Places:
         """What someone said -> a destination key. Raises ValueError with the options."""
         text = normalize(said)
         by_words = self._by_words()
-        key = by_words.get(text) or ALIASES.get(text)
+        key = by_words.get(text) or (ALIASES.get(text) if ALIASES.get(text) in self.points else None)
         if not key:
             close = difflib.get_close_matches(text, list(by_words), n=1, cutoff=0.6)
             key = by_words[close[0]] if close else None
@@ -93,7 +96,7 @@ class Places:
             if f' {words} ' in text:
                 return key
         for alias, key in ALIASES.items():
-            if f' {alias} ' in text:
+            if f' {alias} ' in text and key in self.points:
                 return key
         return None
 
@@ -106,8 +109,9 @@ class Places:
 class Alignment:
     """Floor plan -> robot map:  map = scale * R(theta) * plan + t  (same as src/robot/ros/alignment.ts)."""
 
-    def __init__(self, scale=1.0, theta_rad=0.0, tx_m=0.0, ty_m=0.0, **_):
+    def __init__(self, scale=1.0, theta_rad=0.0, tx_m=0.0, ty_m=0.0, aligned=False, **_):
         self.scale, self.theta, self.tx, self.ty = scale, theta_rad, tx_m, ty_m
+        self.aligned = bool(aligned)
 
     def to_map(self, x, y):
         c, s = math.cos(self.theta), math.sin(self.theta)
