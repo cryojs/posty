@@ -1,0 +1,74 @@
+"""Named places on the floor (software/map/destinations.json) and how to match what people say.
+
+Speech comes out as "Room B.", "the north lobby", "room bee"... This turns it
+into one of the destination keys, and converts between floor-plan coordinates
+(what destinations.json and the control room use) and the robot's map, using
+the alignment the robot publishes on /web/alignment.
+"""
+
+import difflib
+import json
+import math
+import re
+from pathlib import Path
+
+DESTINATIONS = Path(__file__).resolve().parents[1] / 'map' / 'destinations.json'
+HOME = 'north_lobby'  # where Posty docks (the control room's "home")
+
+ALIASES = {'home': HOME, 'dock': HOME, 'base': HOME, 'lobby': HOME, 'front desk': HOME}
+LETTERS = {'ay': 'a', 'bee': 'b', 'be': 'b', 'see': 'c', 'sea': 'c', 'dee': 'd', 'ee': 'e',
+           'eff': 'f', 'gee': 'g', 'aitch': 'h'}  # letters as speech-to-text sometimes spells them
+FILLER = {'the', 'to', 'please', 'posty'}
+
+
+def spoken(key):
+    """'room_b' -> 'Room B', how a place is said back to people."""
+    return ' '.join(w.upper() if len(w) == 1 else w.capitalize() for w in key.split('_'))
+
+
+def normalize(text):
+    words = re.sub(r'[^a-z0-9 ]+', ' ', text.lower()).split()
+    return ' '.join(LETTERS.get(w, w) for w in words if w not in FILLER)
+
+
+class Places:
+    def __init__(self, path=DESTINATIONS):
+        data = json.loads(Path(path).read_text())
+        self.points = {key: (d['x_m'], d['y_m']) for key, d in data['destinations'].items()}
+
+    def names(self):
+        return [spoken(key) for key in self.points]
+
+    def find(self, said):
+        """What someone said -> a destination key. Raises ValueError with the options."""
+        text = normalize(said)
+        by_words = {key.replace('_', ' '): key for key in self.points}
+        key = ALIASES.get(text) or by_words.get(text)
+        if not key:
+            close = difflib.get_close_matches(text, list(by_words), n=1, cutoff=0.6)
+            key = by_words[close[0]] if close else None
+        if not key:
+            raise ValueError(f"I don't know a place called '{said}'. Posty can go to: "
+                             + ', '.join(self.names()) + '.')
+        return key
+
+    def nearest(self, x, y):
+        """(key, distance in m) of the named place closest to a floor-plan point."""
+        key = min(self.points, key=lambda k: math.dist(self.points[k], (x, y)))
+        return key, math.dist(self.points[key], (x, y))
+
+
+class Alignment:
+    """Floor plan -> robot map:  map = scale * R(theta) * plan + t  (same as src/robot/ros/alignment.ts)."""
+
+    def __init__(self, scale=1.0, theta_rad=0.0, tx_m=0.0, ty_m=0.0, **_):
+        self.scale, self.theta, self.tx, self.ty = scale, theta_rad, tx_m, ty_m
+
+    def to_map(self, x, y):
+        c, s = math.cos(self.theta), math.sin(self.theta)
+        return self.scale * (c * x - s * y) + self.tx, self.scale * (s * x + c * y) + self.ty
+
+    def to_plan(self, x, y):
+        c, s = math.cos(self.theta), math.sin(self.theta)
+        x, y = (x - self.tx) / self.scale, (y - self.ty) / self.scale
+        return c * x + s * y, -s * x + c * y
