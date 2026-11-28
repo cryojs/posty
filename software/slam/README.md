@@ -134,7 +134,8 @@ on a pseudo-terminal; pass its path as `esp32_port:=`.
 **For the web app** (`RosbridgeRobotClient`): `web_bridge` publishes the robot
 pose (`/web/pose`), lidar scans placed on the map (`/web/scan`) and the plan →
 map alignment (`/web/alignment`), all as JSON strings. `esp32_bridge` publishes
-the motors' state on `/drive/state`.
+the motors' state on `/drive/state` and the smoothed velocity on `/web/velocity`
+([docs/velocity.md](../../docs/velocity.md)).
 
 ## Before the hackathon: things only the real robot can tell us
 

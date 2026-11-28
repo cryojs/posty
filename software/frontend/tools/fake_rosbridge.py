@@ -37,6 +37,7 @@ BOX_HALF = 0.15
 HALF_WIDTH = 0.28   # collision_monitor.yaml MarginStop.forward, half its width
 STOP_REACH = 0.385  # ... and how far ahead of the axle it reaches
 SLOW_REACH = 1.0    # roughly where FootprintApproach starts slowing at teleop speeds
+TRACK_WIDTH = 0.46  # robot.yaml track_width_m, for the wheel speeds on /web/velocity
 # nav2_msgs/CollisionMonitorState action_type
 NONE, STOP, APPROACH = 0, 1, 3
 
@@ -47,6 +48,7 @@ class FakeRobot:
     def __init__(self):
         self.x, self.y, self.theta = DOCK[0], DOCK[1], 0.0
         self.v = self.w = 0.0
+        self.distance = 0.0  # meters driven, forward or back, like /web/velocity's distance_m
         self.armed = False
         self.problem = ''
         self.teleop = (0.0, 0.0, 0.0)  # v, w, time
@@ -92,6 +94,14 @@ class FakeRobot:
         self.x += v * math.cos(self.theta) * dt
         self.y += v * math.sin(self.theta) * dt
         self.v, self.w = v, w
+        self.distance += abs(v) * dt
+
+    def velocity(self):
+        """Like esp32_bridge's /web/velocity (docs/velocity.md). Always valid: the fake ESP32 never faults."""
+        left, right = self.v - self.w * TRACK_WIDTH / 2, self.v + self.w * TRACK_WIDTH / 2
+        return {'valid': True, 'reason': None, 'linear_mps': round(self.v, 3), 'angular_radps': round(self.w, 3),
+                'left_mps': round(left, 3), 'right_mps': round(right, 3), 'distance_m': round(self.distance, 2),
+                'window_s': 0.4, 'stamp': time.time()}
 
     def drive_state(self):
         return {'connected': True, 'feedback': True, 'armed': self.armed, 'arming': False, 'ready': True,
@@ -146,6 +156,7 @@ async def serve(ws, robot):
             await publish('/web/pose', string({'x': robot.x, 'y': robot.y, 'theta': robot.theta, 'stamp': time.time()}))
             await publish('/odom', {'pose': {'pose': {'position': {'x': robot.x, 'y': robot.y}}},
                                     'twist': {'twist': {'linear': {'x': robot.v}, 'angular': {'z': robot.w}}}})
+            await publish('/web/velocity', string(robot.velocity()))
             state = robot.drive_state()
             if state != last_state:
                 last_state = state
