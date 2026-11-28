@@ -52,7 +52,7 @@ def main():
     args = parser.parse_args()
 
     posty = Posty(args.robot)
-    server = Server('posty', '1.0', tools(posty))
+    server = Server('posty', '1.0', tools(posty), on_call=posty.announce)
     if args.command[:1] == ['try']:
         name, *rest = args.command[1:] or ['list_destinations']
         params = list(server.tools[name].params) if name in server.tools else []

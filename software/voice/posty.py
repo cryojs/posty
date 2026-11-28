@@ -7,6 +7,9 @@ Each command does exactly what the control room does for the same button
   where            /web/pose (map) -> floor plan -> nearest named place
   stop             cancel our goal + /drive/stop (stops and turns the motors off)
 
+Every command, and Posty's answer, is also published on /web/voice so the
+control room can show what was said (the logbook, the "heard" banner).
+
 Voice never turns the motors on. A person does that in the control room, the
 same safety rule as everywhere else on the robot.
 """
@@ -23,6 +26,7 @@ NAV_ACTION, NAV_TYPE = '/navigate_to_pose', 'nav2_msgs/action/NavigateToPose'
 TRIGGER = 'std_srvs/srv/Trigger'
 SUBSCRIPTIONS = {'/web/pose': 'std_msgs/msg/String', '/web/alignment': 'std_msgs/msg/String',
                  '/drive/state': 'std_msgs/msg/String'}
+VOICE_TOPIC, STRING = '/web/voice', 'std_msgs/msg/String'
 SUCCEEDED, CANCELED = 4, 5  # action_msgs/GoalStatus
 
 
@@ -45,6 +49,7 @@ class Posty:
         """Connect on first use, and again after the robot restarts."""
         if not self.ros.connected:
             self.ros.connect(SUBSCRIPTIONS)
+            self.ros.advertise(VOICE_TOPIC, STRING)  # early, so the first command isn't lost
             self.ros.wait_for('/web/alignment', 1.0)  # latched: arrives right away when it exists
         return self.ros
 
@@ -68,6 +73,26 @@ class Posty:
             else:
                 status = m.get('status')
                 self.trip['state'] = {SUCCEEDED: 'arrived', CANCELED: 'cancelled'}.get(status, 'failed')
+
+    def announce(self, tool, arguments, reply, failed):
+        """Tell the control room what was asked and what Posty said back (on /web/voice).
+
+        reply is the tool's result as JSON, or the error read back to the user.
+        Best effort: if the robot can't be reached, there's nobody to tell.
+        """
+        result = {}
+        if not failed:
+            try:
+                result = json.loads(reply)
+            except ValueError:
+                pass
+        event = {'tool': tool, 'said': arguments.get('destination'), 'ok': not failed,
+                 'reply': result.get('message', reply) if not failed else reply,
+                 'place': result.get('destination'), 'stamp': time.time()}
+        try:
+            self._link().publish(VOICE_TOPIC, STRING, {'data': json.dumps(event)})
+        except (ConnectionError, OSError):
+            pass
 
     # --- commands -----------------------------------------------------------
 

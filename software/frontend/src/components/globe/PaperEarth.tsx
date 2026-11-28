@@ -1,7 +1,8 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef } from 'react';
-import { AdditiveBlending, BackSide, BufferGeometry, Color, Float32BufferAttribute, type Group, IcosahedronGeometry, Quaternion, Vector3 } from 'three';
+import { AdditiveBlending, BackSide, Color, type Group, IcosahedronGeometry, Quaternion, Vector3 } from 'three';
 import { buildPaperEarth, latLonToVector } from './earth';
+import { FloatingRobot, Nebula, ShootingStars, TwinklingStars, useParallax, usePrefersReducedMotion } from './Space';
 
 /** Deep-space background behind the globe (CSS). */
 export const SPACE_BACKGROUND = 'radial-gradient(ellipse 120% 80% at 50% 100%, #1c2a4d 0%, #0e1426 55%, #080b16 100%)';
@@ -156,32 +157,7 @@ export function EarthLights() {
   );
 }
 
-// ---------------------------------------------------------------- stars + scene
-
-/** Paper-dot stars, spread over the whole screen whatever its size. */
-export function Starfield({ count = 260 }: { count?: number }) {
-  const size = useThree((s) => s.size);
-  const geo = useMemo(() => {
-    const rand = seeded(11);
-    const pos: number[] = [];
-    const col: number[] = [];
-    for (let i = 0; i < count; i++) {
-      pos.push(rand() * 2 - 1, rand() * 2 - 1, 0);
-      const b = 0.35 + rand() * 0.65;
-      col.push(b, b, b * 0.92 + 0.08);
-    }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new Float32BufferAttribute(col, 3));
-    return g;
-  }, [count]);
-  useEffect(() => () => geo.dispose(), [geo]);
-  return (
-    <points geometry={geo} scale={[size.width / 2, size.height / 2, 1]} position={[0, 0, -3000]}>
-      <pointsMaterial size={2} sizeAttenuation={false} vertexColors transparent opacity={0.9} />
-    </points>
-  );
-}
+// ---------------------------------------------------------------- scene
 
 /** Screen-space placement for each layout, in pixels (orthographic camera, zoom 1). */
 export function globePlacement(layout: GlobeLayout, width: number, height: number, peek = 0.4) {
@@ -214,7 +190,12 @@ export type PaperEarthSceneProps = PaperEarthProps & {
   layout?: GlobeLayout;
   /** In 'peek', the fraction of the screen height the globe fills. */
   peek?: number;
+  /** Twinkling, drifting star layers. */
   stars?: boolean;
+  /** Nebula haze and shooting stars. */
+  ambient?: boolean;
+  /** Posty Bot floating across the sky now and then. */
+  robot?: boolean;
   className?: string;
   style?: CSSProperties;
 };
@@ -223,16 +204,47 @@ export type PaperEarthSceneProps = PaperEarthProps & {
  * A ready-made full-bleed space scene with the paper earth. Drop it in a sized,
  * positioned container (e.g. `absolute inset-0`) and lay your UI on top.
  */
-export function PaperEarthScene({ layout = 'peek', peek = 0.4, stars = true, className, style, ...earth }: PaperEarthSceneProps) {
+export function PaperEarthScene({
+  layout = 'peek',
+  peek = 0.4,
+  stars = true,
+  ambient = true,
+  robot = true,
+  className,
+  style,
+  speed,
+  ...earth
+}: PaperEarthSceneProps) {
+  // Visitors who ask for less motion get a still sky and a still globe.
+  const reduced = usePrefersReducedMotion();
   return (
     <div className={className} style={{ background: SPACE_BACKGROUND, ...style }}>
-      <Canvas flat orthographic dpr={[1, 2]} camera={{ position: [0, 0, 5000], zoom: 1, near: 1, far: 20000 }}>
-        {stars && <Starfield />}
-        <EarthLights />
-        <Placement layout={layout} peek={peek}>
-          <PaperEarth {...earth} />
-        </Placement>
-      </Canvas>
+      <div className="relative h-full w-full">
+        <Canvas flat orthographic dpr={[1, 2]} camera={{ position: [0, 0, 5000], zoom: 1, near: 1, far: 20000 }}>
+          <Sky stars={stars} ambient={ambient} robot={robot} still={reduced} />
+          <EarthLights />
+          <Placement layout={layout} peek={peek}>
+            <PaperEarth {...earth} speed={reduced ? 0 : speed} />
+          </Placement>
+        </Canvas>
+        {/* darker corners for depth */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{ background: 'radial-gradient(ellipse 90% 75% at 50% 45%, transparent 55%, rgba(3,5,12,.55) 100%)' }}
+        />
+      </div>
     </div>
+  );
+}
+
+function Sky({ stars, ambient, robot, still }: { stars: boolean; ambient: boolean; robot: boolean; still: boolean }) {
+  const parallax = useParallax(still);
+  return (
+    <>
+      {ambient && <Nebula parallax={parallax} still={still} />}
+      {stars && <TwinklingStars parallax={parallax} still={still} />}
+      {ambient && !still && <ShootingStars />}
+      {robot && !still && <FloatingRobot />}
+    </>
   );
 }

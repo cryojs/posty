@@ -1,16 +1,22 @@
 import { useState } from 'react';
-import type { FloorPlan } from '../../robot/types';
-import { CameraFeed } from './CameraFeed';
+import { useRobot } from '../../robot/store';
 import { EventLog } from './EventLog';
+import { VoicePanel } from './Voice';
 
-type Tab = 'log' | 'camera';
+type Tab = 'voice' | 'log';
 
-/** The robot's camera and the logbook share one spot at the bottom of the sidebar; the camera shows first. */
-export function ActivityPanel({ plan, cameraUrl }: { plan: FloorPlan; cameraUrl?: string }) {
-  const [tab, setTab] = useState<Tab>('camera');
+const TAB_LABEL: Record<Tab, string> = { voice: 'voice', log: 'logbook' };
+
+/**
+ * Voice commands and the logbook share one spot at the bottom of the sidebar (the camera
+ * has its own place at the top). The public demo opens on voice, the hackathon's VoiceOS part.
+ */
+export function ActivityPanel() {
+  const demo = useRobot((s) => s.demo);
+  const [tab, setTab] = useState<Tab>(demo ? 'voice' : 'log');
   const tabs = (
     <div className="flex items-baseline gap-3" role="tablist">
-      {(['camera', 'log'] as const).map((t) => (
+      {(['voice', 'log'] as const).map((t) => (
         <button
           key={t}
           role="tab"
@@ -18,16 +24,10 @@ export function ActivityPanel({ plan, cameraUrl }: { plan: FloorPlan; cameraUrl?
           onClick={() => setTab(t)}
           className={`font-hand text-2xl leading-none ${tab === t ? 'text-ink underline decoration-mail-red decoration-2 underline-offset-4' : 'text-ink-faint hover:text-ink-soft'}`}
         >
-          {t === 'log' ? 'logbook' : 'camera'}
+          {TAB_LABEL[t]}
         </button>
       ))}
     </div>
   );
-  if (tab === 'log') return <EventLog title={tabs} />;
-  return (
-    <section className="space-y-2">
-      {tabs}
-      <CameraFeed plan={plan} streamUrl={cameraUrl} />
-    </section>
-  );
+  return tab === 'voice' ? <VoicePanel title={tabs} /> : <EventLog title={tabs} />;
 }
