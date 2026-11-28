@@ -44,3 +44,31 @@ export function ObstacleLayer({ obstacles }: { obstacles: Obstacle[] }) {
     </>
   );
 }
+
+/**
+ * An elevator door in the east wall: a floor pad and two sliding door panels.
+ * `position` is the door spot where the robot waits on this floor. The text label
+ * is drawn by the DOM label overlay (see DestinationLabels), not here.
+ */
+export function ElevatorMarker({ position }: { position: Point2D }) {
+  return (
+    <group position={toScene(position, 0)}>
+      {/* pad the robot parks on */}
+      <mesh position={[0, 0.015, 0]} receiveShadow>
+        <boxGeometry args={[0.46, 0.03, 0.92]} />
+        <meshStandardMaterial color={COLORS.blue} transparent opacity={0.35} />
+      </mesh>
+      {/* frame, then two door panels in front of it */}
+      <mesh position={[0.24, 0.95, 0]} castShadow>
+        <boxGeometry args={[0.06, 1.9, 1.1]} />
+        <meshStandardMaterial color={COLORS.ink} />
+      </mesh>
+      {[-0.24, 0.24].map((z) => (
+        <mesh key={z} position={[0.19, 0.9, z]} castShadow>
+          <boxGeometry args={[0.04, 1.8, 0.46]} />
+          <meshStandardMaterial color="#b9c4d6" metalness={0.5} roughness={0.35} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
