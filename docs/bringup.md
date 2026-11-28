@@ -84,7 +84,7 @@ On a laptop on the same network, start the control room and open the live robot:
 
 ```sh
 cd software/frontend && npm install && npm run dev
-# http://localhost:5173/control?robot=ws://hotelbot-pi.local:9090   (team password: admin)
+# http://localhost:5173/control?robot=ws://hotelbot-pi.local:9090   (log in with your team account; no login in dev without Supabase keys)
 ```
 
 Check each row, and write down what you saw:
