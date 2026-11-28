@@ -32,6 +32,7 @@ export function setLoggedIn(v: boolean) {
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
-  if (!isLoggedIn()) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  // keep the query too: ?robot=ws://<pi>:9090 must survive the trip through /login
+  if (!isLoggedIn()) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   return <>{children}</>;
 }
