@@ -10,6 +10,7 @@ from pathlib import Path
 import signal
 from threading import Event, Lock, Thread
 from time import monotonic
+from urllib.request import urlopen
 from uuid import uuid4
 
 from bench import (
@@ -28,7 +29,12 @@ ASSETS = {
     "/drive": ("drive.html", "text/html; charset=utf-8"),
     "/drive.css": ("drive.css", "text/css; charset=utf-8"),
     "/drive.js": ("drive.js", "text/javascript; charset=utf-8"),
+    "/camera.js": ("camera.js", "text/javascript; charset=utf-8"),
 }
+# The webcam stream from software/camera/stream_camera.py or robot.launch.py's web_video_server.
+# /camera relays it, so it reaches the browser through the same SSH tunnel and same origin.
+CAMERA_URL = "http://127.0.0.1:8080/stream?topic=/image_raw&type=mjpeg&quality=60"
+CAMERA_FRESH_SECONDS = 3.0
 
 
 @dataclass
@@ -257,16 +263,54 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
+        self.common_headers()
+        try:
+            self.wfile.write(data)
+        except OSError:
+            pass
+
+    def common_headers(self):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
+
+    def camera(self):
+        """Relays the Pi's MJPEG webcam stream. 503 when no camera stream is running."""
+        url = self.server.camera_url
+        if not url:
+            self.json_reply({"error": "Camera disabled (--camera-url '')."}, HTTPStatus.SERVICE_UNAVAILABLE)
+            return
         try:
-            self.wfile.write(data)
-        except OSError:
-            pass
+            upstream = urlopen(url, timeout=3)
+        except (OSError, ValueError):
+            self.json_reply({"error": "Camera offline. Start software/camera/stream_camera.py."},
+                            HTTPStatus.SERVICE_UNAVAILABLE)
+            return
+        with upstream:
+            kind = upstream.headers.get("Content-Type", "")
+            if not kind.startswith("multipart/x-mixed-replace"):
+                self.json_reply({"error": "Camera URL is not an MJPEG stream."}, HTTPStatus.BAD_GATEWAY)
+                return
+            self.close_connection = True
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", kind)
+            self.common_headers()
+            try:
+                while not self.server.bench.closed.is_set():
+                    chunk = upstream.read1(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.server.camera_seen = monotonic()
+            except OSError:
+                pass  # viewer left, or the camera stream stopped
+
+    def camera_status(self):
+        seen = getattr(self.server, "camera_seen", None)
+        return {"live": seen is not None and monotonic() - seen < CAMERA_FRESH_SECONDS}
 
     def json_reply(self, data, status=HTTPStatus.OK):
         self.reply(status, json.dumps(data, allow_nan=False).encode())
@@ -280,6 +324,10 @@ class Handler(BaseHTTPRequestHandler):
             self.json_reply({"error": "Use the loopback address."}, HTTPStatus.FORBIDDEN)
         elif self.path == "/api/status":
             self.json_reply(self.server.bench.status())
+        elif self.path == "/api/camera":
+            self.json_reply(self.camera_status())
+        elif self.path.split("?", 1)[0] == "/camera":
+            self.camera()
         elif self.path in ASSETS:
             filename, kind = ASSETS[self.path]
             self.reply(HTTPStatus.OK, (STATIC / filename).read_bytes(), kind)
@@ -321,11 +369,14 @@ def main():
     parser.add_argument("port", help="Physical path to the ESP32 serial port")
     parser.add_argument("--baud", type=int, default=115200)
     parser.add_argument("--http-port", type=int, default=8719)
+    parser.add_argument("--camera-url", default=CAMERA_URL,
+                        help="MJPEG stream shown on the Remote control page; '' turns the camera off")
     args = parser.parse_args()
     bench = WheelBench(args.port, args.baud)
     finished = Event()
     with ThreadingHTTPServer(("127.0.0.1", args.http_port), Handler) as server:
         server.bench = bench
+        server.camera_url = args.camera_url
         server.timeout = 0.20
         signal.signal(signal.SIGTERM, lambda *_: finished.set())
         signal.signal(signal.SIGINT, lambda *_: finished.set())

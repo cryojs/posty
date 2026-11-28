@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/bench.css">
   <link rel="stylesheet" href="/drive.css">
   <script src="/drive.js" defer></script>
+  <script src="/camera.js" defer></script>
 </head>
 <body>
   <main class="drive-main">
@@ -23,6 +24,17 @@
       <span id="connection" class="status">Connecting</span>
     </header>
     <div class="drive-layout">
+      <section class="drive-panel drive-camera" aria-labelledby="camera-heading">
+        <div class="drive-panel-head">
+          <h2 id="camera-heading">Camera</h2>
+          <span id="camera-state" class="meta">Connecting</span>
+        </div>
+        <div class="camera-frame">
+          <img id="camera" alt="Live view from the robot's webcam" hidden>
+          <p id="camera-message" class="camera-message">Looking for the camera…</p>
+        </div>
+        <p class="hint">The feed can lag. Keep the robot in view as well.</p>
+      </section>
       <section class="drive-panel" aria-labelledby="drive-heading">
         <h2 id="drive-heading">Joystick</h2>
         <label class="lifted drive-clear">
