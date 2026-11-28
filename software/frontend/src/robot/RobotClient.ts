@@ -49,6 +49,10 @@ export interface RobotClient {
   enableMotors?(): Promise<string | null>;
   /** Real robot only: stop and disarm the motors until someone enables them again. */
   disableMotors?(): void;
+  /** Real robot only: save where the robot stands as a named spot on its map. Returns an error message, or null. */
+  addLandmark?(name: string): string | null;
+  /** Real robot only: forget a saved spot (its destination id). */
+  removeLandmark?(id: string): void;
   /** Tell localization where the robot is (like RViz's 2D Pose Estimate). */
   setPose?(pose: Pose2D): void;
 
