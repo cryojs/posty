@@ -2,6 +2,8 @@
 
 The robot's hardware: firmware, bench tools, wiring and the motor mount. It came from the HotelBot repo and is now part of the Posty Bot monorepo. [docs/system.md](../docs/system.md) shows how it connects to the ROS 2 software in [software/](../software).
 
+Commands in the docs under `hardware/` run from this `hardware/` folder, the same as from the root of a standalone HotelBot checkout (`~/hotelbot` on the Pi).
+
 ## System and Waveshare ESP32-S3-Zero
 
 - [Pi drive-controller firmware](firmware/pi-drive-controller/README.md) — DevKit V1 and S3 USB serial, signed Hall feedback, and bench commissioning.
