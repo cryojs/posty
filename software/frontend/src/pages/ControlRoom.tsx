@@ -10,6 +10,7 @@ import { DemoTools } from '../components/dashboard/DemoTools';
 import { DrivePanel } from '../components/dashboard/DrivePanel';
 import { Landmarks } from '../components/dashboard/Landmarks';
 import { MissionControls } from '../components/dashboard/MissionControls';
+import { MotionPanel } from '../components/dashboard/MotionPanel';
 import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
 import { PointerHint, VoiceBanner, VoicePanel } from '../components/dashboard/Voice';
@@ -254,6 +255,7 @@ export function ControlRoom({ demo }: { demo: boolean }) {
           <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-ink/80 bg-paper-2/50 p-4 lg:w-[380px] lg:border-l-2 [&>*]:shrink-0">
             <CameraFeed plan={plan} streamUrl={client?.isSimulated ? undefined : cameraUrl()} />
             <StatsPanel />
+            <MotionPanel />
             <VoicePanel title={<h3 className="font-hand text-2xl leading-none text-ink">voice</h3>} />
             <MotorsCard />
             {panel === 'drive' ? <DrivePanel /> : <MissionControls building={client!.getBuilding()} />}
