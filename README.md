@@ -1,6 +1,6 @@
 # TX26 Delivery Robot: Posty Bot
 
-A delivery robot that maps a building with lidar and drives parcels to named rooms, or goes where you steer it by remote control. This repo holds the whole project: the electronics and mechanics, the motor firmware, the robot's ROS 2 software and the web control room.
+A delivery robot you can talk to. Say "Posty, take this to room B" through [VoiceOS](https://www.voiceos.com) and Posty drives there, while the web control room shows what it heard and where it is going. Posty maps a building with lidar and drives parcels to named rooms, or goes where you steer it by remote control. This repo holds the whole project: the electronics and mechanics, the motor firmware, the robot's ROS 2 software and the web control room.
 
 ```
 hardware/                            the robot itself (the HotelBot repo, pulled in with git subtree)
@@ -15,6 +15,7 @@ hardware/                            the robot itself (the HotelBot repo, pulled
 └── documentation.html               index of the interactive diagrams (open it locally)
 software/
 ├── slam/hotelbot_slam/              ROS 2 package on the Pi: ESP32 bridge, odometry, mapping, localization, Nav2
+├── voice/                           the VoiceOS integration: talk to Posty (deliver, where is it, stop, go home)
 ├── map/                             the ENG lower ground floor map and its named destinations
 └── frontend/                        the web control room: deliveries, remote control, motors, live map
 docs/
@@ -26,12 +27,16 @@ docs/
 
 The ESP32 runs both wheel-speed loops and counts each wheel's Hall transitions. The Raspberry Pi talks to it over one USB cable (protocol v1): it streams wheel speeds 25 times a second while the motors are armed, and it turns the counts into odometry. On the Pi, ROS 2 builds a map with slam_toolbox, localizes with AMCL and drives deliveries with Nav2. The web control room talks to the Pi through rosbridge. You pick a room or steer by remote control, turn the motors on and off, and watch the robot and its lidar on the floor plan.
 
+Voice goes through the same door. VoiceOS turns speech into a tool call (`deliver_to`, `where_is_posty`, `stop_posty`, `send_posty_home`), and `software/voice` sends it to the robot over rosbridge. Every command and Posty's reply also shows in the control room: a "Posty heard…" banner over the map, a voice tab and the logbook. Voice can send, stop and ask, but it never turns the motors on.
+
 The motors start off, and a person has to turn them on. Any stop, fault or lost link turns them off again. [docs/system.md](docs/system.md) has the full map, and [docs/bringup.md](docs/bringup.md) has the bring-up checklist.
 
 ## Start here
 
 | I want to… | Go to |
 | --- | --- |
+| See it without a robot | the `/demo` page: a simulated Posty, with buttons that run the voice commands ([software/frontend/README.md](software/frontend/README.md)) |
+| Talk to Posty with VoiceOS | [software/voice/README.md](software/voice/README.md) |
 | Get the real robot running | [docs/bringup.md](docs/bringup.md) |
 | Wire the motors and ESP32 | [hardware/README.md](hardware/README.md) |
 | Flash and calibrate the drive ESP32 | [hardware/firmware/pi-drive-controller/README.md](hardware/firmware/pi-drive-controller/README.md) |
@@ -45,6 +50,7 @@ Commands in the READMEs run from the repo root, except under `hardware/`, where 
 
 ```sh
 cd software/frontend && npm ci && npm test                               # web app
+cd software/voice && python -m unittest -v                               # VoiceOS tools
 cd software/slam/hotelbot_slam && python -m pytest test                  # ROS package (the rclpy tests need ROS 2 Jazzy)
 cd hardware && pio run -d firmware/pi-drive-controller -e esp32dev       # drive firmware
 cd hardware && bash firmware/pi-drive-controller/test/host/run.sh        # its protocol tests on the PC
