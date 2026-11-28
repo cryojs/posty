@@ -11,6 +11,7 @@ import {
 } from '../lib/grid';
 import { castRay } from '../lib/raycast';
 import type { RobotClient } from './RobotClient';
+import { SAFETY_WORDS } from './ros/collision';
 import type {
   Building,
   Elevator,
@@ -122,6 +123,7 @@ export class SimRobotClient implements RobotClient {
       odometer: 0,
       obstacles: [],
       motors: null,
+      safety: null,
     };
   }
 
@@ -361,8 +363,8 @@ export class SimRobotClient implements RobotClient {
     const s = this.state;
     if (!fresh && s.status !== 'driving') return false;
     if (!fresh || (v === 0 && w === 0)) {
-      if (s.status === 'driving' || s.speed !== 0) {
-        this.state = { ...s, status: s.status === 'driving' ? 'idle' : s.status, speed: 0 };
+      if (s.status === 'driving' || s.speed !== 0 || s.safety) {
+        this.state = { ...s, status: s.status === 'driving' ? 'idle' : s.status, speed: 0, safety: null };
         this.emit();
       }
       return s.status === 'driving';
@@ -372,12 +374,16 @@ export class SimRobotClient implements RobotClient {
     const grid = this.costGrid(s.floor);
     const blocked = isBlocked(grid, worldToCell(grid, next));
     const travel = blocked ? 0 : Math.abs(v * dt);
+    // like the real robot's collision check: say why it won't roll on
+    const safety = blocked ? (s.safety ?? { action: 'stop' as const, reason: SAFETY_WORDS.tooClose, cause: 'obstacle' as const }) : null;
+    if (safety && !s.safety) this.log('warn', safety.reason, 'obstacle', this.here());
     this.state = {
       ...s,
       status: 'driving',
       goal: null,
       pose: blocked ? { ...s.pose, theta } : { ...next, theta },
       speed: blocked ? 0 : Math.abs(v),
+      safety,
       battery: Math.max(0, (s.battery ?? 1) - travel * this.opts.batteryPerMeter),
       odometer: s.odometer + travel,
     };
