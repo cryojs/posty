@@ -544,7 +544,7 @@ function loadFonts(): Promise<unknown> {
   if (!f) return Promise.resolve();
   return Promise.all([
     f.load('bold 64px "Courier Prime"'),
-    f.load('700 40px "Bricolage Grotesque"'),
+    f.load('700 40px "Bricolage Grotesque Variable"'),
     f.load('700 40px "Caveat"'),
   ])
     .catch(() => {})

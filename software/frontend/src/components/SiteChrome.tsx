@@ -1,18 +1,22 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { logOut, useAuth } from '../auth';
 import { BRAND, LINKS } from '../brand';
 import { Logo } from './doodles';
 
 /** Logo + login. That's it. */
 export function SiteHeader() {
+  const team = useAuth().status === 'in';
   return (
     <header className="flex items-center justify-between px-4 py-3 sm:px-6">
       <Link to="/" aria-label={`${BRAND.site} home`} className="pointer-events-auto">
         <Logo />
       </Link>
-      <Link to="/login" className="btn-paper pointer-events-auto px-3 py-1 text-sm">
-        log in
-      </Link>
+      {team ? (
+        <button type="button" onClick={logOut} className="btn-paper pointer-events-auto px-3 py-1 text-sm">log out</button>
+      ) : (
+        <Link to="/login" className="btn-paper pointer-events-auto px-3 py-1 text-sm">log in</Link>
+      )}
     </header>
   );
 }

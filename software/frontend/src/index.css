@@ -1,13 +1,13 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-sans: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
   --font-hand: 'Caveat', 'Comic Sans MS', cursive;
   --font-mono: 'Courier Prime', 'Courier New', ui-monospace, monospace;
   /* chunky, rounded papercraft lettering (home page) */
-  --font-paper: 'Fredoka', 'Bricolage Grotesque', ui-rounded, system-ui, sans-serif;
+  --font-paper: 'Fredoka', 'Bricolage Grotesque Variable', ui-rounded, system-ui, sans-serif;
   /* a quiet serif for the home page headline, like letters cut from stationery */
-  --font-cut: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-cut: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
   /* the home page title: fat, round letters, like shapes cut from card */
   --font-title: 'Bagel Fat One', 'Fredoka', ui-rounded, system-ui, sans-serif;
 
@@ -29,6 +29,8 @@ body {
   background-color: var(--color-paper);
   color: var(--color-ink);
   color-scheme: light;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* paper grain */
@@ -472,7 +474,7 @@ body,
 
 /* ---------- loading screen ---------- */
 .paper-loader {
-  background: radial-gradient(ellipse 120% 90% at 50% 30%, #ffe3c6 0%, #f6c3b2 45%, #b9b6db 80%, #8fa5cf 100%);
+  background: linear-gradient(180deg, #add7ef, #d6eaf2);
 }
 .paper-loader-card {
   background: #fffdf7;
@@ -536,8 +538,10 @@ body,
   font-family: var(--font-title);
 }
 .sticker {
-  /* positioned by the page (relative or absolute), which also anchors the peel */
-  font-family: var(--font-title);
+  /* Rounded, open counters stay readable on small buttons. */
+  font-family: var(--font-paper);
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--color-ink);
   background: #fffdf7;
   border-radius: 16px 20px 15px 19px;
@@ -583,4 +587,94 @@ button.sticker:active {
 .sticker-blue {
   background: var(--color-mail-blue);
   color: #fffdf7;
+}
+
+/* A postcard frame keeps the lively model and paper controls in one composition. */
+.landing-page { isolation: isolate; }
+.landing-page::after {
+  content: ''; position: absolute; inset: 0; z-index: 30; pointer-events: none;
+  border: 7px solid #fffdf7; border-radius: 9px;
+}
+.landing-wash {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, #e7f5fc55, transparent 40%, transparent 85%, #1f2a4428);
+}
+.landing-header { padding: 1.6rem 2rem; }
+.landing-logo { padding: .45rem .9rem .5rem .55rem; }
+.landing-wordmark {
+  font-family: var(--font-paper); font-weight: 700; font-size: 2rem;
+  letter-spacing: -.045em; line-height: 1; color: var(--color-mail-red);
+}
+.landing-logo-dot { color: var(--color-mail-blue); }
+.landing-login { padding: .55rem 1.35rem; font-size: 1.1rem; min-height: 44px; }
+.landing-hero { top: 10%; }
+.landing-title { display: flex; flex-direction: column; align-items: center; font-size: clamp(4.7rem, 10vw, 8.5rem); line-height: 1.05; }
+.landing-meet { display: block; font-size: .36em; line-height: 1.25; margin-bottom: .04em; }
+.landing-posty { display: block; }
+.landing-title .paper-title > span {
+  -webkit-text-stroke-width: .13em;
+  filter: drop-shadow(0 .045em 0 #28465d66) drop-shadow(0 .09em .08em #233e542e);
+}
+.landing-tagline { margin-top: 1.3rem; padding: .4rem 1.2rem; font-size: clamp(1rem, 1.65vw, 1.4rem); font-weight: 500; }
+.landing-order {
+  display: inline-flex; align-items: center; justify-content: center; gap: .7rem;
+  min-width: 11rem; margin-top: 1.8rem; padding: .65rem 1.8rem .8rem;
+  font-size: 2rem; font-weight: 600; line-height: 1.2;
+  background: #c83e30; cursor: pointer;
+}
+.landing-order svg { width: 1.8rem; height: 1.8rem; }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--color-mail-blue); outline-offset: 8px; }
+.landing-page a:focus-visible, .landing-page button:focus-visible { outline-color: var(--color-ink); }
+
+/* Discovery reads like a small, celebratory delivery receipt. */
+.locate-status-position { position: absolute; bottom: 11%; left: 0; right: 0; display: flex; justify-content: center; padding: 0 1.25rem; pointer-events: none; }
+.locate-status {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: .8rem;
+  padding: .8rem 1.3rem; border: 3px solid #fffdf7; border-radius: 20px 16px 22px 17px;
+  background: #fffdf7; color: var(--color-ink); font-family: var(--font-paper);
+  font-size: clamp(1.2rem, 3vw, 1.5rem); font-weight: 500;
+  box-shadow: 0 5px 0 #1f2a4430, 0 14px 32px #10182b45;
+  animation: receipt-in .5s cubic-bezier(.2,.8,.3,1.2) both;
+}
+.locate-found {
+  gap: 1.25rem; justify-content: flex-start; padding: 1.1rem 1.65rem 1.2rem 1rem;
+  border-bottom: 7px solid var(--color-mail-red); min-width: min(27rem, 100%); rotate: -2deg;
+}
+.locate-seal { position: relative; flex-shrink: 0; display: grid; place-items: center; width: 6rem; height: 6rem; border: 2px dashed #d6453466; border-radius: 50%; background: #f6ead9; }
+.locate-check { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border: 3px solid #fffdf7; border-radius: 50%; background: #3f7d4e; color: white; font: 700 1rem var(--font-sans); }
+.locate-kicker { font: 700 .72rem var(--font-mono); text-transform: uppercase; letter-spacing: .15em; color: var(--color-ink-soft); }
+.locate-title { font-family: var(--font-paper); font-size: clamp(2rem, 4vw, 2.8rem); font-weight: 700; color: #c43e2f; line-height: 1.3; letter-spacing: -.035em; }
+.locate-detail { font: 500 .95rem var(--font-sans); margin-top: .2rem; }
+.locate-spinner { flex-shrink: 0; width: 1.25rem; height: 1.25rem; border: 2px dashed var(--color-mail-blue); border-radius: 50%; animation: wheel-spin 3s linear infinite; }
+.locate-spark { position: absolute; color: #ffe36e; font-size: 2.5rem; text-shadow: 1px 2px 0 #1f2a4455; animation: found-spark .6s .2s ease-out both; }
+.locate-spark-one { right: -1rem; top: -1.7rem; }
+.locate-spark-two { left: -.7rem; bottom: -.7rem; font-size: 1.8rem; animation-delay: .35s; }
+.flight-skip { min-height: 44px; padding: .5rem 1rem; border: 1px solid #fffdf780; border-radius: 999px; background: #1f2a44dc; color: #fffdf7; font: 500 .875rem var(--font-sans); white-space: nowrap; cursor: pointer; }
+.flight-skip:hover { background: var(--color-ink); }
+.flight-skip > span { opacity: .65; }
+@keyframes receipt-in { from { opacity: 0; transform: translateY(16px) scale(.86) rotate(3deg); } to { opacity: 1; transform: none; } }
+@keyframes found-spark { from { opacity: 0; transform: scale(.2) rotate(-35deg); } to { opacity: 1; transform: none; } }
+@media (max-width: 600px) {
+  .landing-header { padding: 1.25rem; }
+  .landing-logo { padding: .35rem .65rem .4rem .35rem; gap: .25rem; }
+  .landing-wordmark { font-size: 1.7rem; }
+  .landing-logo svg { width: 2rem; height: 2rem; }
+  .landing-login { padding: .4rem 1rem; font-size: 1rem; }
+  .landing-hero { top: 14%; }
+  .landing-tagline { padding: .45rem .8rem; margin-top: 1rem; }
+  .landing-order { margin-top: 1.5rem; font-size: 1.7rem; min-width: 10rem; }
+  .locate-found { gap: .75rem; padding: 1rem .85rem; }
+  .locate-seal { width: 4.5rem; height: 4.5rem; }
+  .locate-seal svg { width: 4rem; }
+  .locate-detail { font-size: .85rem; }
+}
+@media (max-height: 600px) and (min-width: 601px) {
+  .landing-header { padding: 1rem 1.5rem; }
+  .landing-hero { top: 15%; }
+  .landing-title { font-size: 4.6rem; }
+  .landing-tagline { margin-top: .75rem; font-size: 1rem; }
+  .landing-order { margin-top: 1rem; font-size: 1.5rem; padding: .5rem 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .locate-status, .locate-spark, .locate-spinner { animation: none; }
 }

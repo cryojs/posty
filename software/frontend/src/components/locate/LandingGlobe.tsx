@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Line2 } from 'three-stdlib';
+import { RobotDoodle } from '../doodles';
 import { BRAND } from '../../brand';
 import { LEAVE_TIME } from '../home/HomeScene';
 import { COLORS } from '../map/coords';
@@ -43,7 +44,7 @@ import { type ParisMap, drawParis, loadParisMap, parisView } from './parisZoom';
  * Location never leaves the browser; if it's denied or slow we head to the station anyway.
  */
 
-type Phase = 'idle' | 'leave' | 'out' | 'search' | 'toUser' | 'toStation' | 'in' | 'landed';
+type Phase = 'idle' | 'leave' | 'out' | 'search' | 'toUser' | 'toStation' | 'found' | 'in' | 'landed';
 
 interface Timeline {
   phase: Phase;
@@ -196,11 +197,17 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
       const bump = near ? 0 : Math.sin(Math.PI * p) * Math.min(1, a.angleTo(b) / 1.2) * 0.7;
       T.distance = T.fromDistance + (FLY_DISTANCE - T.fromDistance) * e + bump;
       if (p >= 1 && age > beat + D + 0.5 && T.mapReady) {
+        go('found');
+      }
+      break;
+    }
+    case 'found':
+      // Hold on the station long enough to read and enjoy the discovery.
+      if (age >= 1.8) {
         T.inStart = t;
         go('in');
       }
       break;
-    }
     case 'in':
       // one zoom from here to the control room's camera; the home page draws it down to the floor plan
       T.vh = inVh(age);
@@ -337,6 +344,7 @@ function Pin({
   color,
   tag,
   ping,
+  hideWhenStationAppears = false,
 }: {
   T: Timeline;
   lat: number;
@@ -346,6 +354,7 @@ function Pin({
   /** label in the DOM, moved to sit above the pin */
   tag: RefObject<HTMLDivElement | null>;
   ping?: boolean;
+  hideWhenStationAppears?: boolean;
 }) {
   const group = useRef<THREE.Group>(null);
   const ring = useRef<THREE.Mesh>(null);
@@ -365,7 +374,10 @@ function Pin({
     const pop = b == null ? 0 : easeOutBack(clamp01((t - b) / 0.45));
     const alt = T.distance - SURFACE;
     g.scale.setScalar(Math.max(0.07 * Math.min(1, Math.max(0.012, alt / 1.5)) * pop, 1e-6));
-    g.visible = pop > 0;
+    // Retire the yellow location marker in the same frame the red station pin starts.
+    // The station appears before the React "found" caption, so that phase is too late.
+    const retired = hideWhenStationAppears && T.stationAt !== null;
+    g.visible = pop > 0 && !retired;
     if (ring.current) {
       const k = ((t - (b ?? t)) % 1.4) / 1.4;
       ring.current.scale.setScalar(0.6 + k * 2.4);
@@ -374,7 +386,7 @@ function Pin({
     if (tag.current && head.current) {
       camDir.copy(camera.position).normalize();
       const facing = camDir.dot(normal) > 0.25;
-      tag.current.style.opacity = pop > 0.5 && facing && T.phase !== 'in' && T.phase !== 'landed' ? '1' : '0';
+      tag.current.style.opacity = !retired && pop > 0.5 && facing && T.phase !== 'in' && T.phase !== 'landed' ? '1' : '0';
       head.current.getWorldPosition(screen).project(camera);
       const x = ((screen.x + 1) / 2) * size.width;
       const y = ((1 - screen.y) / 2) * size.height;
@@ -450,6 +462,7 @@ function caption(phase: Phase): string {
       return 'searching for location…';
     case 'toStation':
       return `searching for ${name}…`;
+    case 'found':
     case 'in':
       return `found ${name}!`;
     default:
@@ -603,12 +616,11 @@ export function LandingGlobe({
 
   const tl = T.current;
   const text = caption(phase);
+  const found = phase === 'found' || phase === 'in';
 
   return (
     <div
-      className={`absolute inset-0 overflow-hidden ${ordering ? 'z-20 cursor-pointer' : 'pointer-events-none'}`}
-      onClick={ordering ? () => (T.current.skip = true) : undefined}
-      role={ordering ? 'status' : undefined}
+      className={`absolute inset-0 overflow-hidden ${ordering ? 'z-20' : 'pointer-events-none'}`}
       aria-hidden={!ordering}
     >
       <div ref={space} className="absolute inset-0" style={{ background: SPACE_BACKGROUND, opacity: 0 }}>
@@ -623,9 +635,9 @@ export function LandingGlobe({
           <Network T={tl} />
           {located && tl.user && (
             <>
-              {tl.user.found && <Pin T={tl} lat={tl.user.lat} lon={tl.user.lon} born={(t) => t.userAt} color="#ffe36e" tag={youTag} ping />}
+              {tl.user.found && <Pin T={tl} lat={tl.user.lat} lon={tl.user.lon} born={(t) => t.userAt} color="#ffe36e" tag={youTag} ping hideWhenStationAppears />}
               {tl.user.found && !isNear(tl) && <RouteArc T={tl} />}
-              <Pin T={tl} lat={tl.station.lat} lon={tl.station.lon} born={(t) => t.stationAt} color={COLORS.red} tag={stationTag} />
+              <Pin T={tl} lat={tl.station.lat} lon={tl.station.lon} born={(t) => t.stationAt} color={COLORS.red} tag={stationTag} ping />
             </>
           )}
         </Canvas>
@@ -646,20 +658,34 @@ export function LandingGlobe({
             style={{ opacity: 0 }}
           />
           {text && (
-            <p
-              key={text}
-              aria-live="polite"
-              className="fade-up absolute bottom-[10%] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-card/90 px-5 py-1 font-hand text-3xl text-ink shadow-[2px_3px_0_rgba(31,42,68,.5)] sm:text-4xl"
-            >
-              {text}
-            </p>
+            <div className="locate-status-position">
+              <div key={found ? 'found' : text} role="status" aria-live="polite" aria-atomic="true" className={`locate-status ${found ? 'locate-found' : ''}`}>
+                {found ? (
+                  <>
+                    <div className="locate-seal" aria-hidden>
+                      <RobotDoodle className="h-16 w-20 -scale-x-100" />
+                      <span className="locate-check">✓</span>
+                    </div>
+                    <div>
+                      <p className="locate-kicker">special delivery</p>
+                      <p className="locate-title">{text}</p>
+                      <p className="locate-detail">{tl.station.name}</p>
+                    </div>
+                    <span className="locate-spark locate-spark-one" aria-hidden>✦</span>
+                    <span className="locate-spark locate-spark-two" aria-hidden>✦</span>
+                  </>
+                ) : (
+                  <><span className="locate-spinner" aria-hidden /><p>{text}</p></>
+                )}
+              </div>
+            </div>
           )}
           <p ref={credit} className="absolute bottom-1 right-2 text-[11px] text-ink-soft" style={{ opacity: 0 }}>
             map data © OpenStreetMap contributors · Natural Earth
           </p>
-          <p className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-ink/45 px-3 font-hand text-lg text-card">
-            click anywhere to skip
-          </p>
+          <button type="button" onClick={() => (T.current.skip = true)} className="flight-skip absolute bottom-7 left-1/2 -translate-x-1/2">
+            skip the journey <span aria-hidden>· esc</span>
+          </button>
         </>
       )}
     </div>
