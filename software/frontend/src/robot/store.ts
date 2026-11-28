@@ -143,8 +143,14 @@ export const useRobot = create<RobotStore>((set, get) => {
       let lastPreview = 0;
       let lastObstacles: unknown = null;
       let lastFloor: number | null = null;
+      let lastMapVersion: number | undefined;
 
       const unsub = client.subscribe((snapshot) => {
+        // the robot sent a new map: start the lidar layer again on its grid
+        if (snapshot.mapVersion !== lastMapVersion) {
+          lastMapVersion = snapshot.mapVersion;
+          set({ lidarMaps: new Map() });
+        }
         set({ snapshot });
         const { pendingGoal } = get();
         if (pendingGoal) {

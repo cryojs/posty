@@ -210,6 +210,40 @@ describe('RosbridgeRobotClient', () => {
     expect(heard).toEqual(['deliver_to:Room B:true']);
   });
 
+  it("draws the robot's SLAM map and saves landmarks on it", async () => {
+    const { client, socket, snap } = await connected();
+    // a 4 x 2 cell map, 0.5 m cells, origin at (-1, -1); slam_toolbox sends 0..100 and -1
+    socket.topic('/map', {
+      info: { width: 4, height: 2, resolution: 0.5, origin: { position: { x: -1, y: -1 } } },
+      data: [0, 30, 70, 100, -1, 0, 0, 0],
+    });
+    const plan = client.getFloorPlan();
+    expect(plan.planImage).toBeUndefined();
+    expect(Array.from(plan.grid.data)).toEqual([0, 0, 100, 100, -1, 0, 0, 0]);
+    expect(plan.grid.origin).toEqual({ x: -1, y: -1 });
+    expect(snap().mapVersion).toBeGreaterThan(0);
+
+    // poses are now the robot's map coordinates, even with an alignment loaded
+    socket.json('/web/alignment', { scale: 2, theta_rad: 0, tx_m: 5, ty_m: 0, aligned: true });
+    socket.json('/web/pose', { x: 0.2, y: 0.3, theta: 1, stamp: 0 });
+    expect(snap().pose).toMatchObject({ x: 0.2, y: 0.3, theta: 1 });
+
+    expect(client.addLandmark('  ')).toMatch(/name/);
+    expect(client.addLandmark('Whiteboard')).toBeNull();
+    const edit = socket.ops('publish').find((m) => m.topic === '/web/landmark_edit')!;
+    expect(JSON.parse(edit.msg.data)).toEqual({ op: 'add', name: 'Whiteboard', x: 0.2, y: 0.3, theta: 1 });
+
+    socket.json('/web/landmarks', { landmarks: [{ id: 'home', name: 'Home', x: 1, y: 2, theta: 0 }] });
+    const home = client.getFloorPlan().destinations.find((d) => d.name === 'Home')!;
+    expect(home.position).toEqual({ x: 1, y: 2 });
+    expect(client.getFloorPlan().dock).toMatchObject({ x: 1, y: 2 });
+
+    socket.json('/drive/state', ARMED);
+    expect(await client.sendGoal({ position: home.position, label: 'Home' })).toBe(true);
+    const goal = socket.ops('send_action_goal').at(-1)!;
+    expect(goal.args.pose.pose.position).toMatchObject({ x: 1, y: 2 }); // no alignment applied
+  });
+
   it('resubscribes after the connection drops', async () => {
     const { socket } = await connected();
     socket.close();
