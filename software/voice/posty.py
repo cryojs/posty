@@ -25,12 +25,13 @@ import time
 
 import glance
 from context import CONTEXT_TOPIC, ScreenContext, is_deictic, mentions_pointer
-from places import HOME, Alignment, Places, spoken
+from places import HOME, LANDMARK, Alignment, Places, spoken
 from rosbridge import Rosbridge
 
 NAV_ACTION, NAV_TYPE = '/navigate_to_pose', 'nav2_msgs/action/NavigateToPose'
 TRIGGER = 'std_srvs/srv/Trigger'
 SUBSCRIPTIONS = {'/web/pose': 'std_msgs/msg/String', '/web/alignment': 'std_msgs/msg/String',
+                 '/web/landmarks': 'std_msgs/msg/String',
                  '/drive/state': 'std_msgs/msg/String', CONTEXT_TOPIC: 'std_msgs/msg/String'}
 VOICE_TOPIC, PRESENCE_TOPIC, STRING = '/web/voice', '/web/voiceos', 'std_msgs/msg/String'
 PRESENCE_EVERY_S = 3.0
@@ -68,7 +69,28 @@ class Posty:
                 self.ros.advertise(VOICE_TOPIC, STRING)  # early, so the first command isn't lost
                 self.ros.advertise(PRESENCE_TOPIC, STRING)
                 self.ros.wait_for('/web/alignment', 1.0)  # latched: arrives right away when it exists
+                self.ros.wait_for('/web/landmarks', 1.0)  # latched too
+        self._sync_places()
         return self.ros
+
+    def _sync_places(self):
+        """Pick up landmarks saved in the control room (or forgotten) since we last looked."""
+        msg = self.ros.latest.get('/web/landmarks')
+        key = (msg and msg.get('data'), json.dumps(self.ros.latest.get('/web/alignment')))
+        if msg and key != self.places.landmark_json:
+            self.places.landmark_json = key
+            try:
+                landmarks = json_topic(msg).get('landmarks', [])
+            except (ValueError, AttributeError):
+                return
+            self.places.set_landmarks(landmarks, self._alignment())
+
+    def _try_link(self):
+        """Connect if we can (to learn the landmarks); naming a room still works when we can't."""
+        try:
+            self._link()
+        except (ConnectionError, OSError, TimeoutError):
+            pass
 
     def keep_in_touch(self, tools, stop=None):
         """Background: stay connected, and say on /web/voiceos that VoiceOS is running us.
@@ -184,6 +206,7 @@ class Posty:
         return result
 
     def deliver_to(self, destination, label=None):
+        self._try_link()
         # "there", "this room", or a sentence with "here"/"that"/"cursor" and no place in it: the pointer
         if is_deictic(destination) or (mentions_pointer(destination) and not self.places.named_in(destination)):
             return self.go_there()
@@ -202,6 +225,9 @@ class Posty:
         return self._trip_result(spot.name, self._drive(gx, gy, spot.name), pointed=spot.how)
 
     def go_home(self):
+        self._try_link()
+        if self.places.find('home').startswith(LANDMARK):  # a landmark called home is the dock
+            return self.deliver_to('home', label='home')
         return self.deliver_to(HOME, label='home (the north lobby)')
 
     def whats_on_screen(self):
@@ -256,6 +282,7 @@ class Posty:
                               glance.badges(('stopped', 'bad'), ('turn on in control room', 'neutral')))}
 
     def destinations(self):
+        self._try_link()
         names = self.places.names()
         more = [(f'+ {len(names) - 5} more', ', '.join(names[5:]))] if len(names) > 5 else []
         return {'message': 'Posty can go to: ' + ', '.join(names) + '.', 'destinations': names,
