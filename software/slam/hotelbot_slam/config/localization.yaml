@@ -1,0 +1,49 @@
+# Localization during deliveries (localization.launch.py): the map server serves
+# a saved floor map and AMCL tracks where the robot is on it.
+#
+# AMCL keeps ~500-2000 guesses (particles) of the robot's pose. Wheel odometry
+# moves them all; each lidar scan reweights them by how well the scan fits the
+# map from that guess; unlikely guesses are dropped. The surviving cloud is the
+# pose estimate. Values not listed are Nav2 jazzy defaults.
+
+map_server:
+  ros__parameters:
+    yaml_filename: ''              # set by the launch file (map:=...)
+    topic_name: map
+    frame_id: map
+
+amcl:
+  ros__parameters:
+    global_frame_id: map
+    odom_frame_id: odom
+    base_frame_id: base_link
+    scan_topic: scan
+    robot_model_type: nav2_amcl::DifferentialMotionModel
+    first_map_only: false          # accept a new map when we change floors
+
+    laser_model_type: likelihood_field
+    laser_max_range: 12.0          # match the lidar
+    laser_min_range: 0.15
+    max_beams: 60
+
+    min_particles: 500
+    max_particles: 2000
+    update_min_d: 0.1              # tuned: update every 10 cm (default 25 cm) for a slow robot
+    update_min_a: 0.1              # tuned: radians
+    resample_interval: 1
+
+    # Odometry noise (how much AMCL distrusts the wheels). Hall-sensor odometry
+    # on hoverboard wheels is coarse, so we keep the defaults rather than lower them.
+    alpha1: 0.2
+    alpha2: 0.2
+    alpha3: 0.2
+    alpha4: 0.2
+
+    transform_tolerance: 1.0
+    tf_broadcast: true
+    set_initial_pose: false        # floor_switcher / RViz send the start pose
+
+lifecycle_manager_localization:
+  ros__parameters:
+    autostart: true
+    node_names: [map_server, amcl]
