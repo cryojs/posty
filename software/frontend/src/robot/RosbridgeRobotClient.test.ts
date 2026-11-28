@@ -258,6 +258,25 @@ describe('RosbridgeRobotClient', () => {
     expect(back.y).toBeCloseTo(4, 9);
   });
 
+  it('reassembles a fragmented map before replacing the floor plan', async () => {
+    const { client, socket } = await connected();
+    const initialPlan = client.getFloorPlan();
+    const map = JSON.stringify({
+      op: 'publish', topic: '/map', msg: {
+        info: { width: 2, height: 2, resolution: 0.5, origin: { position: { x: -1, y: -1 } } },
+        data: [0, 100, -1, 0],
+      },
+    });
+    const first = { op: 'fragment', id: '0', num: 0, total: 2, data: map.slice(0, 61) };
+    const last = { op: 'fragment', id: '0', num: 1, total: 2, data: map.slice(61) };
+    socket.push(last);
+    socket.push(last);
+    expect(client.getFloorPlan()).toBe(initialPlan);
+    socket.push(first);
+    expect(client.getFloorPlan().planImage).toBeUndefined();
+    expect(Array.from(client.getFloorPlan().grid.data)).toEqual([0, 100, -1, 0]);
+  });
+
   it('knows when VoiceOS is connected (/web/voiceos)', async () => {
     const { client, socket } = await connected();
     const seen: boolean[] = [];
