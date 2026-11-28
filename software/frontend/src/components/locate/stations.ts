@@ -18,8 +18,8 @@ export const STATIONS: Station[] = [
     // George Vari Engineering & Computing Centre, 245 Church St, Toronto
     lat: 43.6577,
     lon: -79.3773,
-    // map +x runs south down Church St, and Toronto's street grid sits ~16.7° west of true north
-    mapXBearing: 163.3,
+    // map +x runs south down Church St (from the building's OpenStreetMap footprint)
+    mapXBearing: 163.1,
   },
 ];
 

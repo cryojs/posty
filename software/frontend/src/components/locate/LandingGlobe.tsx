@@ -10,18 +10,20 @@ import { latLonToVector } from '../globe/earth';
 import { PaperEarth, SPACE_BACKGROUND } from '../globe/PaperEarth';
 import { FLY_FOV, PEEK, peekFraming, placeGlobeCamera } from './globeCamera';
 import { type Station, STATIONS, closestStation } from './stations';
+import { HANDOFF_VH, type TmuMap, ZOOM_TIME, drawTmu, loadTmuMap, planImage, zoomAt } from './tmuZoom';
 
 /**
  * The home page's globe (Harry's PaperEarth). It idles, peeking up from the bottom like
  * PaperEarthScene's `peek` layout, until `ordering` turns on.
  * Then it turns to face the user while zooming in, swings to the closest station and
- * dives at it until the screen is plain paper, and calls `onLanded`. The control room
- * picks up from that paper frame (see PlanLanding).
+ * dives at it. Near the ground a paper map takes over and zooms level by level (province,
+ * city, street) onto the floor plan (tmuZoom.ts), then it calls `onLanded`. The control
+ * room picks up from that exact frame (see PlanLanding).
  *
  * Location never leaves the browser; if it's denied or slow we fly to the station anyway.
  */
 
-type Phase = 'idle' | 'rise' | 'toUser' | 'toStation' | 'dive' | 'landed';
+type Phase = 'idle' | 'rise' | 'toUser' | 'toStation' | 'dive' | 'map' | 'landed';
 
 interface Timeline {
   phase: Phase;
@@ -46,9 +48,11 @@ interface Timeline {
   userAt: number | null;
   stationAt: number | null;
   arc: number;
-  /** 0 = space, 1 = paper */
-  paper: number;
+  /** opacity of the paper map, and of the globe under it */
+  map: number;
   globe: number;
+  /** the map data has loaded */
+  mapReady: boolean;
   skip: boolean;
 }
 
@@ -57,8 +61,8 @@ const NEAR_KM = 1;
 const FLY_DISTANCE = 2.3;
 /** pins and the route stand on the paper, which is folded up to ~4% above radius 1 */
 const SURFACE = 1.04;
-/** stop the dive just above the paper folds and clouds */
-const DIVE_ALT = 0.1;
+/** stop the dive where the screen shows as much ground as the map's first level (radii) */
+const DIVE_ALT = HANDOFF_VH / 6371e3 / (2 * Math.tan(THREE.MathUtils.degToRad(FLY_FOV / 2)));
 const Y = new THREE.Vector3(0, 1, 0);
 
 function newTimeline(): Timeline {
@@ -85,8 +89,9 @@ function newTimeline(): Timeline {
     userAt: null,
     stationAt: null,
     arc: 0,
-    paper: 0,
+    map: 0,
     globe: 1,
+    mapReady: false,
     skip: false,
   };
 }
@@ -122,7 +127,7 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
   };
 
   if (ordering && T.skip && T.phase !== 'landed') {
-    T.paper = 1;
+    T.map = 1;
     T.globe = 0;
     go('landed');
     return;
@@ -175,15 +180,19 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
       break;
     }
     case 'dive': {
-      // straight down onto the station; the sky turns to paper on the way
+      // straight down onto the station, to about a province's worth of ground
       const p = clamp01(age / 1.7);
       T.dir.copy(stationDir(T));
       T.distance = 1 + (T.fromDistance - 1) * (DIVE_ALT / (T.fromDistance - 1)) ** smooth(0, 1, p);
-      T.paper = smooth(0.35, 0.85, p);
-      T.globe = 1 - smooth(0.75, 1, p);
-      if (p >= 1) go('landed');
+      if (p >= 1 && T.mapReady) go('map');
       break;
     }
+    case 'map':
+      // the paper map fades in over the globe at the same spot and scale, then zooms level by level
+      T.map = smooth(0, 0.5, age);
+      T.globe = 1 - smooth(0.3, 0.6, age);
+      if (age >= ZOOM_TIME) go('landed');
+      break;
   }
 }
 
@@ -270,7 +279,7 @@ function Pin({
     if (tag.current && head.current) {
       camDir.copy(camera.position).normalize();
       const facing = camDir.dot(normal) > 0.25;
-      tag.current.style.opacity = pop > 0.5 && facing && T.phase !== 'dive' && T.phase !== 'landed' ? '1' : '0';
+      tag.current.style.opacity = pop > 0.5 && facing && T.phase !== 'dive' && T.phase !== 'map' && T.phase !== 'landed' ? '1' : '0';
       head.current.getWorldPosition(screen).project(camera);
       const x = ((screen.x + 1) / 2) * size.width;
       const y = ((1 - screen.y) / 2) * size.height;
@@ -348,22 +357,8 @@ function Stars() {
   );
 }
 
-function caption(phase: Phase, T: Timeline): string {
-  const name = BRAND.short;
-  switch (phase) {
-    case 'rise':
-    case 'toUser':
-      return T.user && !T.user.found ? "couldn't find you, so let's head to the station" : 'finding you…';
-    case 'toStation':
-      if (!T.user?.found) return `${name} lives at ${T.station.name}`;
-      return isNear(T)
-        ? `found you! ${name} is right here at ${T.station.name}`
-        : `found you! closest station: ${T.station.name} · ${T.km < 100 ? T.km.toFixed(1) : Math.round(T.km).toLocaleString()} km`;
-    case 'dive':
-      return 'zooming in…';
-    default:
-      return '';
-  }
+function caption(phase: Phase): string {
+  return phase === 'idle' || phase === 'landed' ? '' : `finding nearest ${BRAND.short}…`;
 }
 
 const TAG =
@@ -376,13 +371,28 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
   const [located, setLocated] = useState(false);
   const stars = useRef<HTMLDivElement>(null);
   const globe = useRef<HTMLDivElement>(null);
-  const paper = useRef<HTMLDivElement>(null);
+  const mapCanvas = useRef<HTMLCanvasElement>(null);
+  const level = useRef<HTMLDivElement>(null);
+  const credit = useRef<HTMLParagraphElement>(null);
+  const mapData = useRef<TmuMap | null>(null);
   const youTag = useRef<HTMLDivElement>(null);
   const stationTag = useRef<HTMLDivElement>(null);
   const orderingRef = useRef(ordering);
   orderingRef.current = ordering;
   const onLandedRef = useRef(onLanded);
   onLandedRef.current = onLanded;
+
+  // the zoom's map data and floor plan drawing, fetched once the landing page has settled
+  useEffect(() => {
+    const t = setTimeout(() => {
+      planImage();
+      void loadTmuMap().then((d) => {
+        mapData.current = d;
+        T.current.mapReady = true;
+      });
+    }, 1200);
+    return () => clearTimeout(t);
+  }, []);
 
   // on Order: find the user (stays in the browser), then the closest station
   useEffect(() => {
@@ -422,9 +432,28 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
       const t = now();
       step(tl, t, Math.min(0.05, t - last), orderingRef.current);
       last = t;
-      if (stars.current) stars.current.style.opacity = String(1 - tl.paper);
       if (globe.current) globe.current.style.opacity = String(tl.globe);
-      if (paper.current) paper.current.style.opacity = String(tl.paper);
+      if (stars.current) stars.current.style.opacity = String(1 - tl.map);
+      if (credit.current) credit.current.style.opacity = String(tl.map);
+      const c = mapCanvas.current;
+      if (c) {
+        c.style.opacity = String(tl.map);
+        if (tl.phase === 'map' || tl.phase === 'landed') {
+          const view = zoomAt(tl.phase === 'map' ? t - tl.at : ZOOM_TIME);
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          const w = c.clientWidth;
+          const h = c.clientHeight;
+          if (c.width !== Math.round(w * dpr)) c.width = Math.round(w * dpr);
+          if (c.height !== Math.round(h * dpr)) c.height = Math.round(h * dpr);
+          const ctx = c.getContext('2d')!;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          drawTmu(ctx, mapData.current, view, w, h);
+          if (level.current) {
+            level.current.textContent = view.label;
+            level.current.style.opacity = tl.phase === 'map' && view.plan < 0.5 ? String(tl.map) : '0';
+          }
+        }
+      }
       setPhase(tl.phase);
       if (tl.phase === 'landed' && !landed) {
         landed = true;
@@ -446,7 +475,7 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
   }, [ordering]);
 
   const tl = T.current;
-  const text = caption(phase, tl);
+  const text = caption(phase);
 
   return (
     <div
@@ -479,18 +508,29 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
           {tl.station.name}
         </div>
       </div>
-      <div ref={paper} className="absolute inset-0" style={{ backgroundColor: COLORS.background, opacity: 0 }} />
+      <canvas ref={mapCanvas} className="absolute inset-0 h-full w-full" style={{ opacity: 0 }} />
 
       {ordering && (
         <>
-          <p
-            key={text}
-            aria-live="polite"
-            className="fade-up absolute inset-x-4 bottom-[12%] text-center font-hand text-3xl text-card [text-shadow:0_2px_8px_rgba(18,26,44,.9)] sm:text-4xl"
-          >
-            {text}
+          <div
+            ref={level}
+            className="absolute left-1/2 top-[9%] -translate-x-1/2 rotate-[-2deg] whitespace-nowrap rounded-[4px_6px_5px_7px] border-2 border-ink bg-card px-3 font-hand text-3xl text-ink shadow-[3px_3px_0_var(--color-ink)] transition-opacity duration-300"
+            style={{ opacity: 0 }}
+          />
+          {text && (
+            <p
+              aria-live="polite"
+              className="fade-up absolute bottom-[10%] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-card/90 px-5 py-1 font-hand text-3xl text-ink shadow-[2px_3px_0_rgba(31,42,68,.5)] sm:text-4xl"
+            >
+              {text}
+            </p>
+          )}
+          <p ref={credit} className="absolute bottom-1 right-2 text-[11px] text-ink-soft" style={{ opacity: 0 }}>
+            map data © OpenStreetMap contributors · Natural Earth
           </p>
-          <p className="absolute inset-x-0 bottom-5 text-center font-hand text-lg text-card/60">(click anywhere to skip)</p>
+          <p className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-ink/45 px-3 font-hand text-lg text-card">
+            click anywhere to skip
+          </p>
         </>
       )}
     </div>

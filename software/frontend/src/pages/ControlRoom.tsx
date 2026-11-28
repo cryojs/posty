@@ -155,7 +155,6 @@ export function ControlRoom({ demo }: { demo: boolean }) {
         <PlanLanding
           ready={connected || !!error}
           plan={plan}
-          stationId={order.station}
           target={mapPanel}
           onDone={() => {
             setOrder(undefined);

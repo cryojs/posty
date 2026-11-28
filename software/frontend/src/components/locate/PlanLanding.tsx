@@ -10,22 +10,26 @@ import { FOLLOW_OFFSET } from '../map/MapScene';
 import { isLargeMap } from '../map/SceneContents';
 import { COLORS, toScene } from '../map/coords';
 import { clamp01, now, smooth } from './motion';
-import { STATIONS, type Station } from './stations';
+import { ENG_FRAME, FINAL_VH, ZOOM_TIME, drawTmu, zoomAt } from './tmuZoom';
 
 /**
- * Second half of the order transition. The home page's globe dives until the screen is
- * plain paper; this starts on that same paper, top-down over the station with north up
- * (as the globe had it), and comes down and round to the control room's follow camera.
- * Then it fades out over the live map, which is showing the same view.
+ * Second half of the order transition. The home page's map zoom ends on the floor plan
+ * drawing, full screen, north up, centered on the robot's dock. This starts on that exact
+ * frame, swaps in the 3D floor for it, and comes down and round to the control room's
+ * follow camera while the view narrows onto the map panel. Then it fades out over the
+ * live map, which is showing the same view.
  */
 
 const DESCEND = 2.4;
 const REVEAL = 0.6;
+const HALF_FOV = THREE.MathUtils.degToRad(45 / 2);
 
 interface Clock {
   /** when the descent started; null while waiting for the robot and the drawing */
   start: number | null;
   loaded: boolean;
+  /** the map panel, in viewport pixels */
+  panel: DOMRect | null;
 }
 
 function PlanImage({ plan, url, onLoaded }: { plan: FloorPlan; url: string; onLoaded: () => void }) {
@@ -45,7 +49,13 @@ function PlanImage({ plan, url, onLoaded }: { plan: FloorPlan; url: string; onLo
   );
 }
 
-function PlanRig({ clock, plan, station }: { clock: Clock; plan: FloorPlan; station: Station }) {
+/**
+ * Starts straight down over the dock with north up, showing the same ground as the map's
+ * last frame, and ends on the control room's follow camera. The full-screen view slides
+ * its center and size onto the map panel at the same time, so the last frame is exactly
+ * what the panel's own camera shows.
+ */
+function PlanRig({ clock, plan }: { clock: Clock; plan: FloorPlan }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const scene = useThree((s) => s.scene);
   const size = useThree((s) => s.size);
@@ -58,14 +68,13 @@ function PlanRig({ clock, plan, station }: { clock: Clock; plan: FloorPlan; stat
     const phi1 = Math.acos(end.y / r1);
     const theta1 = Math.atan2(end.x, end.z);
     // compass north in the map frame, then in the scene (x, -y); the camera sits south of it
-    const a = (station.mapXBearing * Math.PI) / 180;
+    const a = (ENG_FRAME.bearing * Math.PI) / 180;
     const theta0 = Math.atan2(-Math.cos(a), Math.sin(a));
     const dTheta = Math.atan2(Math.sin(theta1 - theta0), Math.cos(theta1 - theta0));
-    const fit = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(1, size.width / Math.max(1, size.height));
-    // start high enough that the building is a small drawing in the middle of the paper
-    const r0 = Math.max(w, h) / 0.3 / fit;
+    // the map's last frame shows FINAL_VH meters top to bottom of the screen
+    const r0 = FINAL_VH / (2 * Math.tan(HALF_FOV));
     return { r0, r1, phi1, theta0, dTheta };
-  }, [plan, station, camera, size, w, h]);
+  }, [plan]);
 
   const target = useMemo(() => new THREE.Vector3(), []);
   const sph = useMemo(() => new THREE.Spherical(), []);
@@ -81,9 +90,27 @@ function PlanRig({ clock, plan, station }: { clock: Clock; plan: FloorPlan; stat
     camera.position.setFromSpherical(sph).add(target);
     camera.up.set(0, 1, 0);
     camera.lookAt(target);
-    camera.near = Math.max(0.1, r * 0.005);
-    camera.far = Math.max(r * 3, 200, Math.max(w, h) * 4);
-    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+
+    // the view's "screen": the whole window at first, the map panel by the end
+    const W = size.width;
+    const H = size.height;
+    const p = clock.panel ?? new DOMRect(0, 0, W, H);
+    const s = smooth(0.25, 1, q);
+    const vx = p.x * s;
+    const vy = p.y * s;
+    const vw = W + (p.width - W) * s;
+    const vh = H + (p.height - H) * s;
+    const near = Math.max(0.1, r * 0.005);
+    const far = Math.max(r * 3, 200, Math.max(w, h) * 4);
+    const unit = (2 * near * Math.tan(HALF_FOV)) / vh; // frustum units per pixel
+    const cx = vx + vw / 2;
+    const cy = vy + vh / 2;
+    camera.near = near;
+    camera.far = far;
+    camera.projectionMatrix.makePerspective(-cx * unit, (W - cx) * unit, cy * unit, (cy - H) * unit, near, far);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+
     if (scene.fog instanceof THREE.Fog) {
       // same fog rule as the control room's camera
       scene.fog.near = r * 2 + 10;
@@ -96,32 +123,54 @@ function PlanRig({ clock, plan, station }: { clock: Clock; plan: FloorPlan; stat
 export function PlanLanding({
   ready,
   plan,
-  stationId,
   target,
   onDone,
 }: {
   /** the robot (and so its map) is connected */
   ready: boolean;
   plan: FloorPlan | undefined;
-  stationId?: string;
   /** the control room's map panel, so the last frame lines up with it exactly */
   target: RefObject<HTMLElement | null>;
   onDone: () => void;
 }) {
-  const station = STATIONS.find((s) => s.id === stationId) ?? STATIONS[0];
-  const clock = useRef<Clock>({ start: null, loaded: false });
+  const clock = useRef<Clock>({ start: null, loaded: false, panel: null });
   const root = useRef<HTMLDivElement>(null);
-  const wrap = useRef<HTMLDivElement>(null);
-  const [rect, setRect] = useState<DOMRect | null>(null);
+  const flat = useRef<HTMLCanvasElement>(null);
+  const three = useRef<HTMLDivElement>(null);
   const [waiting, setWaiting] = useState(false);
   const readyRef = useRef(false);
-  readyRef.current = ready && !!plan && !!rect;
+  readyRef.current = ready && !!plan;
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
-  const onLoaded = useMemo(() => () => (clock.current.loaded = true), []);
+  const onLoaded = useMemo(
+    () => () => {
+      clock.current.loaded = true;
+    },
+    [],
+  );
+
+  // the map's last frame, drawn again here so the hand-over from the home page is invisible
+  useLayoutEffect(() => {
+    const c = flat.current;
+    if (!c) return;
+    const draw = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      c.width = Math.round(c.clientWidth * dpr);
+      c.height = Math.round(c.clientHeight * dpr);
+      const ctx = c.getContext('2d')!;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawTmu(ctx, null, zoomAt(ZOOM_TIME), c.clientWidth, c.clientHeight);
+    };
+    draw();
+    // the drawing may still be decoding on the very first frame
+    const t = setTimeout(draw, 50);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
-    const measure = () => setRect(target.current?.getBoundingClientRect() ?? null);
+    const measure = () => {
+      if (target.current) clock.current.panel = target.current.getBoundingClientRect();
+    };
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, [target]);
@@ -129,20 +178,17 @@ export function PlanLanding({
   useEffect(() => {
     const born = now();
     let raf = 0;
-    let measured = false;
     const loop = () => {
       const t = now();
       const c = clock.current;
       // the map panel mounts after we do (once the robot's map arrives), so look for it
-      if (!measured && target.current) {
-        measured = true;
-        setRect(target.current.getBoundingClientRect());
-      }
-      if (c.start == null && readyRef.current && (c.loaded || !plan?.planImage)) c.start = t;
-      setWaiting(c.start == null && t - born > 0.4);
+      if (!c.panel && target.current) c.panel = target.current.getBoundingClientRect();
+      if (c.start == null && readyRef.current && c.panel && (c.loaded || !plan?.planImage)) c.start = t;
+      setWaiting(c.start == null && t - born > 0.6);
       if (c.start != null) {
         const age = t - c.start;
-        if (wrap.current) wrap.current.style.opacity = String(smooth(0, 0.25, age / DESCEND));
+        // the 3D floor is drawn to match the flat one, so a quick cross-fade is enough
+        if (three.current) three.current.style.opacity = String(smooth(0, 0.15, age));
         if (root.current) root.current.style.opacity = String(1 - smooth(DESCEND, DESCEND + REVEAL, age));
         if (age >= DESCEND + REVEAL) {
           onDoneRef.current();
@@ -165,16 +211,17 @@ export function PlanLanding({
       ref={root}
       onClick={skip}
       role="status"
-      aria-label={`Zooming in on ${station.name}`}
+      aria-label="Zooming in on the floor plan"
       className="fixed inset-0 z-[100] cursor-pointer"
       style={{ backgroundColor: COLORS.background }}
     >
-      {plan && rect && (
-        <div ref={wrap} className="absolute" style={{ opacity: 0, left: rect.left, top: rect.top, width: rect.width, height: rect.height }}>
+      <canvas ref={flat} className="absolute inset-0 h-full w-full" />
+      {plan && (
+        <div ref={three} className="absolute inset-0" style={{ opacity: 0 }}>
           <Canvas flat dpr={[1, 2]} camera={{ fov: 45, near: 0.1, far: 2000 }}>
             <color attach="background" args={[COLORS.background]} />
             <fog attach="fog" args={[COLORS.background, 30, 80]} />
-            <PlanRig clock={clock.current} plan={plan} station={station} />
+            <PlanRig clock={clock.current} plan={plan} />
             {plan.planImage && (
               <Suspense fallback={null}>
                 <PlanImage plan={plan} url={plan.planImage} onLoaded={onLoaded} />
@@ -184,7 +231,7 @@ export function PlanLanding({
         </div>
       )}
       {waiting && (
-        <p className="fade-up absolute inset-x-4 bottom-[12%] text-center font-hand text-3xl text-ink sm:text-4xl">
+        <p className="fade-up absolute bottom-[10%] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-card/90 px-5 py-1 font-hand text-3xl text-ink sm:text-4xl">
           calling {BRAND.short}…
         </p>
       )}
