@@ -8,7 +8,7 @@ The web app for the delivery robot (issue #9). Its pages:
 - `/classic` is the old home page (paper town where Posty drops in).
 - `/city` is the city on its own, as a test bench.
 - `/demo` is the public control room, running on a simulated robot. No login.
-- `/control` is the team control room behind a login. The temporary team password is `admin` (checked in the browser, see `src/auth.tsx`).
+- `/control` is the team control room behind a login: team accounts in Supabase (see [Team login](#team-login)).
 - `/how` is how it works: a draft architecture diagram. Update the statuses in `src/pages/HowItWorks.tsx` as parts get built.
 - `/build` holds the build photos. Put images in `public/build/` and list them in `src/data/build.ts`.
 
@@ -63,6 +63,17 @@ The data types follow ROS conventions: the map is a `nav_msgs/OccupancyGrid`, wi
 | `VITE_CAMERA_URL` | the robot's host, port 8080 | MJPEG stream for the camera tab and `src/camera-feed`. By default the control room uses `http://<rosbridge host>:8080/stream?topic=/image_raw`, where `robot.launch.py` serves the webcam |
 | `VITE_MAP` | `eng` | `placeholder` swaps in the pretend two-floor building (shows the elevator flow) |
 | `BASE_PATH` | `/` | build-time base path (CI sets it for GitHub Pages) |
+| `VITE_SUPABASE_URL` | unset | Supabase project URL for team login (`https://<id>.supabase.co`) |
+| `VITE_SUPABASE_ANON_KEY` | unset | that project's public anon key. Without these two, `npm run dev` lets anyone into `/control` and a production build says login isn't set up |
+
+## Team login
+
+`/control` needs a team account. Accounts live in Supabase Auth (a hosted Postgres database); the code is in `src/auth.tsx`.
+
+1. Copy `.env.example` to `.env.local` and paste in the project URL and anon key (Supabase dashboard → Project Settings → API). `.env.local` is git-ignored.
+2. Add teammates in the dashboard: **Authentication → Users → Add user → Create new user**, tick **Auto Confirm User**.
+3. Public sign-up stays off (**Authentication → Sign In / Providers → Allow new users to sign up** unchecked), so nobody else can make an account.
+4. The hosted site needs the same two variables set wherever it's built.
 
 ## The control room map
 
@@ -124,5 +135,4 @@ The poster version of the map opens from **floor plan** in the header. To regene
 
 - Multi-floor trips on the real robot. The rosbridge client drives one floor; the elevator flow runs in the simulator only.
 - A real robot model and photos for the landing page. `RobotModel.tsx` is a stand-in.
-- Real auth. It needs a backend. The `admin` password only keeps casual visitors on `/demo`: it ships in the JS bundle.
 - The ENG map has one floor and no elevator, so the elevator flow only shows with `VITE_MAP=placeholder`.

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { isLoggedIn } from '../auth';
+import { useAuth } from '../auth';
 import { BRAND } from '../brand';
 import { PaperCityScene } from '../components/city/PaperCity';
 import { RobotDoodle } from '../components/doodles';
@@ -42,7 +42,7 @@ export function Home() {
   const navigate = useNavigate();
   const [ordering, setOrdering] = useState(false);
   const [cityGone, setCityGone] = useState(false);
-  const team = isLoggedIn();
+  const team = useAuth().status === 'in';
   // fade in with CSS (no timers, so it works even while the city is busy loading); fade out on Order
   const show = ordering ? 'pointer-events-none opacity-0 transition-opacity duration-500' : 'paper-in';
 
