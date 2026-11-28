@@ -4,7 +4,8 @@ import type { RobotClient } from './RobotClient';
 import { type Alignment, IDENTITY, mapToPlan, parseAlignment, planToMap, poseToMap, poseToPlan } from './ros/alignment';
 import { describeCollision } from './ros/collision';
 import { GOAL_STATUS, Rosbridge, type SocketFactory } from './ros/Rosbridge';
-import { parseVoice, type VoiceCommand } from './voice';
+import type { ScreenContext } from './context';
+import { parsePresence, parseVoice, type VoiceCommand, type VoiceOsPresence } from './voice';
 import type {
   Building,
   FloorPlan,
@@ -32,6 +33,8 @@ import type {
  *   /web/landmark_edit  std_msgs/String (JSON)  addLandmark / removeLandmark
  *   /drive/state     std_msgs/String (JSON)    the drive ESP32's state      -> snapshot.motors
  *   /web/voice       std_msgs/String (JSON)    VoiceOS commands (software/voice) -> onVoice
+ *   /web/voiceos     std_msgs/String (JSON)    software/voice is running in VoiceOS -> onVoiceOs
+ *   /web/context     std_msgs/String (JSON)    we publish what's on screen, for "go there" <- shareContext
  *   /plan            nav_msgs/Path             Nav2's route                 -> snapshot.path
  *   /odom            nav_msgs/Odometry         speed and distance driven
  *   /battery_state   sensor_msgs/BatteryState  if anything publishes it     -> snapshot.battery
@@ -138,6 +141,7 @@ export class RosbridgeRobotClient implements RobotClient {
   private logListeners = new Set<(e: LogEntry) => void>();
   private scanListeners = new Set<(s: LaserScan) => void>();
   private voiceListeners = new Set<(c: VoiceCommand) => void>();
+  private presenceListeners = new Set<(p: VoiceOsPresence) => void>();
   private unsubs: (() => void)[] = [];
   private logId = 0;
   private goalId: string | null = null;
@@ -194,6 +198,10 @@ export class RosbridgeRobotClient implements RobotClient {
       this.ros.subscribe('/web/scan', STRING, (m) => this.onScanMsg(m)),
       this.ros.subscribe('/drive/state', STRING, (m) => this.onMotors(m)),
       this.ros.subscribe('/web/voice', STRING, (m) => this.onVoiceMsg(m)),
+      this.ros.subscribe('/web/voiceos', STRING, (m) => {
+        const p = parsePresence(String(m.data));
+        if (p) for (const l of this.presenceListeners) l(p);
+      }),
       this.ros.subscribe('/plan', 'nav_msgs/msg/Path', (m) => this.onPlan(m), 500),
       this.ros.subscribe('/odom', 'nav_msgs/msg/Odometry', (m) => this.onOdom(m), 200),
       this.ros.subscribe('/battery_state', 'sensor_msgs/msg/BatteryState', (m) => this.onBattery(m), 2000),
@@ -245,6 +253,15 @@ export class RosbridgeRobotClient implements RobotClient {
   onVoice(listener: (c: VoiceCommand) => void): () => void {
     this.voiceListeners.add(listener);
     return () => this.voiceListeners.delete(listener);
+  }
+
+  onVoiceOs(listener: (p: VoiceOsPresence) => void): () => void {
+    this.presenceListeners.add(listener);
+    return () => this.presenceListeners.delete(listener);
+  }
+
+  shareContext(context: ScreenContext): void {
+    this.ros.publish('/web/context', STRING, { data: JSON.stringify(context) });
   }
 
   private set(patch: Partial<RobotSnapshot>) {

@@ -7,7 +7,8 @@ import type { RobotClient } from './RobotClient';
 import { createRosbridgeClient } from './RosbridgeRobotClient';
 import { SimRobotClient } from './SimRobotClient';
 import type { Goal, LogEntry, Point2D, RobotSnapshot } from './types';
-import { heardText, runVoiceTool, type VoiceCommand, type VoiceTool } from './voice';
+import { buildContext, type Pointer } from './context';
+import { heardText, runVoiceTool, type VoiceCommand, type VoiceOsPresence, type VoiceTool } from './voice';
 
 /** what a click on the map does: plan a trip, drop a box (demo), or say where the robot is */
 export type ClickMode = 'navigate' | 'obstacle' | 'pose';
@@ -26,6 +27,9 @@ const MAX_LOG = 100;
 const MAX_VOICE = 30;
 /** the route preview is a full A* run; on the 134 m map that's ~50 ms, so don't redo it every tick */
 const PREVIEW_REFRESH_MS = 1000;
+/** /web/context: at least this often while the control room is open, and at most this often while the mouse moves */
+const CONTEXT_EVERY_MS = 1000;
+const CONTEXT_MIN_GAP_MS = 150;
 
 /** VITE_MAP=placeholder brings back the pretend two-floor building (for the elevator flow). */
 const BUILDING = import.meta.env.VITE_MAP === 'placeholder' ? placeholderBuilding : engBuilding;
@@ -43,8 +47,16 @@ interface RobotStore {
   logs: LogEntry[];
   /** voice commands (VoiceOS on the robot, the try-it buttons in /demo), newest first */
   voice: VoiceCommand[];
-  /** Demo: run a voice command against the simulator, as VoiceOS would on the robot. */
-  tryVoice(tool: VoiceTool, said?: string): Promise<void>;
+  /** Run a voice command from the control room's talk box or mic, the same tools VoiceOS has. */
+  tryVoice(tool: VoiceTool, said?: string): Promise<VoiceCommand | null>;
+  /** the mouse on the map, shared with the voice side so "go there" works */
+  pointer: Pointer | null;
+  setPointer(at: Point2D, place?: string): void;
+  /** the last /web/voiceos heartbeat: VoiceOS is running software/voice */
+  voiceos: VoiceOsPresence | null;
+  /** read Posty's replies out loud (speechSynthesis) */
+  speak: boolean;
+  setSpeak(on: boolean): void;
   /** goal picked on the map but not sent yet */
   pendingGoal: Goal | null;
   previewPath: Point2D[] | null;
@@ -108,6 +120,8 @@ export const useRobot = create<RobotStore>((set, get) => {
       kind: 'voice',
     };
     set((s) => ({ voice: [c, ...s.voice].slice(0, MAX_VOICE), logs: [entry, ...s.logs].slice(0, MAX_LOG) }));
+    // VoiceOS's "send it" sent the trip picked here: it isn't pending any more
+    if (c.via === 'voiceos' && c.ok && c.pointed === 'picked') set({ pendingGoal: null, previewPath: null });
   };
 
   return {
@@ -115,6 +129,9 @@ export const useRobot = create<RobotStore>((set, get) => {
     snapshot: null,
     logs: [],
     voice: [],
+    pointer: null,
+    voiceos: null,
+    speak: true,
     pendingGoal: null,
     previewPath: null,
     clickMode: 'navigate',
@@ -171,6 +188,24 @@ export const useRobot = create<RobotStore>((set, get) => {
       });
       const unlog = client.onLog((e) => set((s) => ({ logs: [e, ...s.logs].slice(0, MAX_LOG) })));
       const unvoice = client.onVoice?.((c) => heard(c)) ?? (() => {});
+      const unpresence = client.onVoiceOs?.((voiceos) => set({ voiceos })) ?? (() => {});
+      // tell the voice side what's on screen: every second, and soon after the mouse moves
+      let lastShared = 0;
+      let shareTimer: ReturnType<typeof setTimeout> | undefined;
+      const share = () => {
+        shareTimer = undefined;
+        lastShared = Date.now();
+        const st = get();
+        if (typeof document !== 'undefined' && document.hidden) return;
+        client.shareContext?.(buildContext({ pointer: st.pointer, pendingGoal: st.pendingGoal, panel: st.panel, demo: st.demo, floor: st.snapshot?.floor }));
+      };
+      const heartbeat = client.shareContext ? setInterval(share, CONTEXT_EVERY_MS) : undefined;
+      const unshare = client.shareContext
+        ? useRobot.subscribe((st, prev) => {
+            if (st.pointer === prev.pointer && st.pendingGoal === prev.pendingGoal && st.panel === prev.panel) return;
+            if (!shareTimer) shareTimer = setTimeout(share, Math.max(0, CONTEXT_MIN_GAP_MS - (Date.now() - lastShared)));
+          })
+        : () => {};
       const unscan =
         client.onScan?.((scan) => {
           const floor = get().snapshot?.floor;
@@ -181,6 +216,8 @@ export const useRobot = create<RobotStore>((set, get) => {
         snapshot: client.getSnapshot(),
         logs: [],
         voice: [],
+        voiceos: null,
+        pointer: null,
         error: null,
         pendingGoal: null,
         previewPath: null,
@@ -198,6 +235,10 @@ export const useRobot = create<RobotStore>((set, get) => {
         unsub();
         unlog();
         unvoice();
+        unpresence();
+        unshare();
+        clearInterval(heartbeat);
+        clearTimeout(shareTimer);
         unscan();
         client.dispose();
         set({ client: null, snapshot: null });
@@ -205,8 +246,23 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
 
     async tryVoice(tool, said) {
-      const client = get().client;
-      if (client) heard(await runVoiceTool(client, tool, said));
+      const { client, pointer, pendingGoal } = get();
+      if (!client) return null;
+      const c = await runVoiceTool(client, tool, said, { pointer, pendingGoal });
+      heard(c);
+      // "send it" sent the picked trip: it isn't pending any more
+      if (c.ok && c.pointed === 'picked') set({ pendingGoal: null, previewPath: null });
+      if (get().speak) sayAloud(c.reply);
+      return c;
+    },
+
+    setPointer(at, place) {
+      set({ pointer: { at, place, movedAt: Date.now() } });
+    },
+
+    setSpeak(speak) {
+      if (!speak && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+      set({ speak });
     },
 
     pickGoal(goal) {
@@ -296,6 +352,16 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
   };
 });
+
+/** Read a reply out loud in the browser, the robot's voice in the control room. */
+export function sayAloud(text: string) {
+  if (typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined' || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 1.05;
+  u.pitch = 1.15;
+  speechSynthesis.speak(u);
+}
 
 export function previewDistance(path: Point2D[] | null): number | null {
   return path ? pathLength(path) : null;
