@@ -144,7 +144,7 @@ PAGE = b"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="w
 <title>Posty camera</title>
 <style>body{margin:0;background:#111;color:#eee;font:14px sans-serif;text-align:center}
 img{max-width:100%;height:auto;display:block;margin:0 auto}p{margin:8px}</style>
-<p>Posty Bot camera &middot; topics: <a href="/stream?topic=/image_raw" style="color:#9cf">/image_raw</a></p>
+<p>Posty camera &middot; topics: <a href="/stream?topic=/image_raw" style="color:#9cf">/image_raw</a></p>
 <img src="/stream?topic=/image_raw" alt="live camera">
 """
 

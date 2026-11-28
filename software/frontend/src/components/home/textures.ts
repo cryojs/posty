@@ -120,7 +120,7 @@ export function puffTexture(): THREE.CanvasTexture {
   return done(c);
 }
 
-/** A big round postmark to print on the ground where Posty Bot lands. */
+/** A big round postmark to print on the ground where Posty lands. */
 export function postmarkTexture(): THREE.CanvasTexture {
   const S = 1024;
   const [c, g] = canvas(S, S);
@@ -145,7 +145,7 @@ export function postmarkTexture(): THREE.CanvasTexture {
   g.globalAlpha = 0.9;
 
   // text around the ring
-  const text = 'POSTY BOT ★ DELIVERY ROBOT ★ POSTY BOT ★ DELIVERY ROBOT ★ ';
+  const text = 'POSTY ★ DELIVERY ROBOT ★ POSTY ★ DELIVERY ROBOT ★ ';
   g.font = 'bold 64px "Courier Prime", "Courier New", monospace';
   g.textAlign = 'center';
   g.textBaseline = 'middle';

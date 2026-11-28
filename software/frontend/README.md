@@ -1,10 +1,10 @@
-# Posty Bot: front end
+# Posty: front end
 
-The robot's public name is **Posty Bot**, a little robot mail carrier. To rename it, edit `src/brand.ts`.
+The robot's public name is **Posty**, a little robot mail carrier. To rename it, edit `src/brand.ts`.
 
 The web app for the delivery robot (issue #9). Its pages:
 
-- `/` is the home page: a 3D scene where Posty Bot drops in, and three buttons (control room, how it works, the build).
+- `/` is the home page: a 3D scene where Posty drops in, and three buttons (control room, how it works, the build).
 - `/demo` is the public control room, running on a simulated robot. No login.
 - `/control` is the team control room behind a login. The temporary team password is `admin` (checked in the browser, see `src/auth.tsx`).
 - `/how` is how it works: a draft architecture diagram. Update the statuses in `src/pages/HowItWorks.tsx` as parts get built.
@@ -29,7 +29,7 @@ The site is meant to look hand-made, not corporate:
 - **Fonts:** Bricolage Grotesque for text, Caveat for handwritten notes, Courier Prime for telemetry.
 - **Shared styles:** the reusable CSS bits live in `src/index.css`: `.sketch`, `.airmail`, `.stamp`, `.tape`, `.marker`, `.ruled`, `.btn-stamp` and `.btn-paper`.
 - **Doodles:** the hand-drawn SVGs (robot, arrows, postmark, stamp, logo) are in `src/components/doodles.tsx`.
-- **Home intro:** in `src/components/home/HomeScene.tsx`. The camera starts up in the sky beside Posty Bot, with a pile of parcels waiting on the plaza far below. It hangs for a beat, then drops while the camera swoops down after it. On landing the camera shakes and punches in, the postmark stamps the plaza, paper dust puffs out, and the pile of cardboard parcels it landed on goes flying, tumbling and bouncing before the boxes settle. Then the camera glides back to the slow orbit. Before any of that, a short "packing the parcels…" card covers the page while the fonts load and every shader and texture is warmed up, so the animation never stalls partway through. Then the UI fades in. The ground is one paper town map drawn on a canvas (`groundTexture` in `src/components/home/textures.ts`): lawns, a ring road, footpaths and a stamp-shaped plaza. Its layout lives in `GROUND`, which the trees use to stay off the road. Props stand outside the camera's orbit, so nothing ever comes between the camera and the robot.
+- **Home intro:** in `src/components/home/HomeScene.tsx`. The camera starts up in the sky beside Posty, with a pile of parcels waiting on the plaza far below. It hangs for a beat, then drops while the camera swoops down after it. On landing the camera shakes and punches in, the postmark stamps the plaza, paper dust puffs out, and the pile of cardboard parcels it landed on goes flying, tumbling and bouncing before the boxes settle. Then the camera glides back to the slow orbit. Before any of that, a short "packing the parcels…" card covers the page while the fonts load and every shader and texture is warmed up, so the animation never stalls partway through. Then the UI fades in. The ground is one paper town map drawn on a canvas (`groundTexture` in `src/components/home/textures.ts`): lawns, a ring road, footpaths and a stamp-shaped plaza. Its layout lives in `GROUND`, which the trees use to stay off the road. Props stand outside the camera's orbit, so nothing ever comes between the camera and the robot.
 - **Control room loading screen:** in `src/components/Launch.tsx`. It waits for the robot connection and plays once per browser session.
 - Both respect `prefers-reduced-motion`.
 
@@ -66,10 +66,10 @@ The data types follow ROS conventions: the map is a `nav_msgs/OccupancyGrid`, wi
 
 The map is the real ENG lower ground floor (134 m × 34 m, 0.121 m cells). There are two views:
 
-- **3D**: the camera follows Posty Bot. Left-drag pans to look anywhere, which stops following. Right-drag rotates and scroll zooms, and both keep following. A clickable 2D minimap of the whole floor sits in the corner, and **2D** opens the full map.
+- **3D**: the camera follows Posty. Left-drag pans to look anywhere, which stops following. Right-drag rotates and scroll zooms, and both keep following. A clickable 2D minimap of the whole floor sits in the corner, and **2D** opens the full map.
 - **2D map**: the whole floor, flat. Scroll zooms at the cursor and dragging pans. Hovering shows the room name or x/y in meters. **fit** shows the whole floor again.
 
-**back to posty bot** (or `F`) snaps either view back to following the robot. It turns yellow while you're looking elsewhere.
+**back to posty** (or `F`) snaps either view back to following the robot. It turns yellow while you're looking elsewhere.
 
 Both views have two layers:
 
@@ -87,14 +87,14 @@ The **logbook** lists what the robot did, newest first, with an icon for each ki
 | `Space` | stop |
 | `Esc` | drop the planned trip |
 | `H` | go home |
-| `F` | follow Posty Bot again |
+| `F` | follow Posty again |
 | `W` `A` `S` `D` / arrows | move the camera (Shift for faster); stops following. On the **drive** tab they drive the robot instead |
 
-`/demo` adds simulator toys under **demo toys**: **sim speed** (1×, 3×, 10×) and dropping boxes in Posty Bot's way. `/control` is meant for the real robot, so it leaves them out.
+`/demo` adds simulator toys under **demo toys**: **sim speed** (1×, 3×, 10×) and dropping boxes in Posty's way. `/control` is meant for the real robot, so it leaves them out.
 
 ## The sidebar
 
-Top to bottom: a status line (what Posty Bot is doing, where it's going, distance, ETA and speed while it moves, battery when known), the **motors** card (real robot only), the **deliver a parcel** / **drive it yourself** tabs, then the camera and the logbook sharing one tab strip (camera first).
+Top to bottom: a status line (what Posty is doing, where it's going, distance, ETA and speed while it moves, battery when known), the **motors** card (real robot only), the **deliver a parcel** / **drive it yourself** tabs, then the camera and the logbook sharing one tab strip (camera first).
 
 - **Deliver**: pick a room or click the map, then **send**. **stop** and **go home** sit below. On the real robot, **… lost? set where it is on the map** tells localization where the robot is: click where it stands, then click the way it faces (this publishes `/initialpose`, like RViz's 2D Pose Estimate).
 - **Drive**: remote control. Hold a pad button, or WASD / arrows while the tab is open (Shift for normal speed instead of slow). Commands go out 10 times a second and stop when you let go, switch tabs or leave the window; the robot also stops by itself half a second after the last command. Driving takes over from a delivery and calls it off. The simulator drives too, so `/demo` shows it.
