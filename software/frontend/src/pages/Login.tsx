@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { checkPassword, setLoggedIn } from '../auth';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { devBypass, logIn, supabase, useAuth } from '../auth';
 import { BRAND } from '../brand';
 import { Logo, RobotDoodle } from '../components/doodles';
 
@@ -8,17 +8,24 @@ export function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/control';
-  const [name, setName] = useState('');
+  const auth = useAuth();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [wrong, setWrong] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const submit = (e: FormEvent) => {
+  // already logged in (saved session): skip the form
+  if (supabase && auth.status === 'in') return <Navigate to={from} replace />;
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!checkPassword(password)) {
-      setWrong(true);
+    setBusy(true);
+    const message = await logIn(email, password);
+    setBusy(false);
+    if (message) {
+      setError(message);
       return;
     }
-    setLoggedIn(true);
     navigate(from, { replace: true });
   };
 
@@ -37,33 +44,43 @@ export function Login() {
             </p>
           </div>
           <label className="block">
-            <span className="font-mono text-xs font-bold uppercase tracking-widest text-ink-soft">your name</span>
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-ink-soft">email</span>
             <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              type="email"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setError(null);
+              }}
               className="mt-1 w-full border-0 border-b-2 border-dashed border-ink bg-transparent px-1 py-1 font-hand text-2xl outline-none focus:border-solid focus:border-mail-red"
               placeholder="so we know who's driving"
+              autoComplete="username"
+              required={!devBypass}
               autoFocus
             />
           </label>
           <label className="block">
-            <span className="font-mono text-xs font-bold uppercase tracking-widest text-ink-soft">team password</span>
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-ink-soft">password</span>
             <input
               type="password"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
-                setWrong(false);
+                setError(null);
               }}
-              aria-invalid={wrong}
+              aria-invalid={error !== null}
               className="mt-1 w-full border-0 border-b-2 border-dashed border-ink bg-transparent px-1 py-1 font-mono text-xl outline-none focus:border-solid focus:border-mail-red"
               autoComplete="current-password"
+              required={!devBypass}
             />
-            {wrong && <span className="mt-1 block font-hand text-lg text-mail-red">nope, that's not it.</span>}
+            {error && <span className="mt-1 block font-hand text-lg text-mail-red">{error}</span>}
           </label>
-          <button className="btn-stamp w-full justify-center py-2.5">let me in</button>
+          <button className="btn-stamp w-full justify-center py-2.5 disabled:opacity-60" disabled={busy}>
+            {busy ? 'checking…' : 'let me in'}
+          </button>
           <p className="text-center font-hand text-lg leading-snug text-ink-faint">
-            (temporary password until there’s a backend.){' '}
+            {devBypass && <>(dev mode, no Supabase keys in .env.local: anything gets you in.) </>}
+            {!supabase && !devBypass && <>(login isn’t set up on this site yet.) </>}
             <Link to="/demo" className="text-mail-blue underline decoration-wavy underline-offset-4">
               just want to look? try the demo
             </Link>
