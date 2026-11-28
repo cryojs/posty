@@ -16,7 +16,7 @@ import { COLORS, toScene } from './coords';
 export type View = '3d' | '2d';
 
 /** where the camera starts relative to the robot (meters): behind-left and up */
-const FOLLOW_OFFSET = new THREE.Vector3(-7, 9, 8);
+export const FOLLOW_OFFSET = new THREE.Vector3(-7, 9, 8);
 
 /**
  * 3D camera. While `follow` is on it slides along with the robot, keeping
