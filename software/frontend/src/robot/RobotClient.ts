@@ -1,4 +1,5 @@
-import type { VoiceCommand } from './voice';
+import type { ScreenContext } from './context';
+import type { VoiceCommand, VoiceOsPresence } from './voice';
 import type { Building, FloorPlan, Goal, LaserScan, LogEntry, Point2D, Pose2D, RobotSnapshot } from './types';
 
 /**
@@ -26,6 +27,10 @@ export interface RobotClient {
   onScan?(listener: (scan: LaserScan) => void): () => void;
   /** Voice commands from VoiceOS (software/voice publishes them on /web/voice), and what the robot said back. */
   onVoice?(listener: (command: VoiceCommand) => void): () => void;
+  /** software/voice says it's running inside VoiceOS (/web/voiceos, every few seconds). */
+  onVoiceOs?(listener: (presence: VoiceOsPresence) => void): () => void;
+  /** Tell the voice side what's on screen (/web/context), for "Posty, go there". */
+  shareContext?(context: ScreenContext): void;
 
   /**
    * Plan a route without moving — used for the preview line. Null if unreachable.

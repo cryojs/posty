@@ -422,6 +422,9 @@ export function Map2D({ plan, mini = false }: { plan: FloorPlan; mini?: boolean 
     const dest = destAt(p.x, p.y);
     const w = toWorld(p.x, p.y);
     const inside = w.x >= ox && w.y >= oy && w.x <= ox + W && w.y <= oy + H;
+    // what "Posty, go there" means right now
+    if (dest) useRobot.getState().setPointer(dest.position, dest.name);
+    else if (inside) useRobot.getState().setPointer(w);
     setTip(dest ? { ...p, text: dest.name } : inside && !mini ? { ...p, text: `x ${w.x.toFixed(1)}  y ${w.y.toFixed(1)} m` } : null);
   };
   const onPointerUp = (e: React.PointerEvent) => {
