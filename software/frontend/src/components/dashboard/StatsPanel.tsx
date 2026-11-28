@@ -1,5 +1,7 @@
 import { BRAND, STATUS_COPY } from '../../brand';
 import { useRobot } from '../../robot/store';
+import type { SafetyState } from '../../robot/types';
+import { BlockedIcon, BoxIcon } from '../icons';
 import { fmtDuration } from './format';
 
 const TONE: Record<string, string> = {
@@ -20,6 +22,24 @@ function Stat({ label, value, unit }: { label: string; value: string | null; uni
         {value != null && unit && <span className="ml-0.5 text-xs text-ink-soft">{unit}</span>}
       </dd>
     </div>
+  );
+}
+
+/** The lidar collision check is holding the robot back: say why, so a stop reads as safety, not a freeze. */
+function SafetyLine({ safety }: { safety: SafetyState }) {
+  const stop = safety.action === 'stop';
+  const Glyph = safety.cause === 'lidar' ? BlockedIcon : BoxIcon;
+  return (
+    <p
+      role="status"
+      title={safety.zone ? `collision check: ${safety.zone}` : 'collision check'}
+      className={`flex items-center gap-1.5 rounded-[5px_7px_4px_6px] px-2 py-1 font-mono text-xs font-bold ${
+        stop ? 'bg-mail-red/10 text-mail-red' : 'bg-[#e0a43a]/15 text-[#b8741a]'
+      }`}
+    >
+      <Glyph className={`shrink-0 text-sm ${stop ? 'animate-pulse' : ''}`} />
+      <span className="truncate">{safety.reason}</span>
+    </p>
   );
 }
 
@@ -51,6 +71,7 @@ export function StatsPanel() {
         <Stat label="distance" value={enRoute && Number.isFinite(dist) ? dist.toFixed(dist >= 100 ? 0 : 1) : null} unit="m" />
         <Stat label="speed" value={s.speed.toFixed(2)} unit="m/s" />
       </dl>
+      {s.safety && <SafetyLine safety={s.safety} />}
     </section>
   );
 }

@@ -36,7 +36,8 @@ This is the map of every link in Posty Bot, from the web page down to the wheels
 | Deliveries | — | AMCL + Nav2, `robot.launch.py map:=…` | Configured. Not yet run on the robot |
 | Floor plan ⇄ robot map | — | [`align_maps`](../software/slam/hotelbot_slam/hotelbot_slam/alignment/align_maps.py) → `alignment:=` → `/web/alignment` | Works. Run it once per saved map |
 | Control room ⇄ robot | — | [`RosbridgeRobotClient.ts`](../software/frontend/src/robot/RosbridgeRobotClient.ts) over rosbridge | Tested against a fake rosbridge ([`fake_rosbridge.py`](../software/frontend/tools/fake_rosbridge.py)) |
-| Remote control | — | Control room drive tab → `/cmd_vel_teleop` → `esp32_bridge` | Works in the simulator and against the fake robot |
+| Remote control | — | Control room drive tab → `/cmd_vel_teleop` → `collision_monitor_teleop` (lidar check) → `esp32_bridge` | Works in the simulator and against the fake robot |
+| Collision checking | LD19 `/scan` | Nav2 Collision Monitor in front of `esp32_bridge`, for remote control and for Nav2: slows down near obstacles, stops 15 cm short, stops if the lidar goes quiet. The control room shows why (`/teleop_collision_state`, `/nav_collision_state`) | Tested against the mock ESP32 and a pretend wall. The reason line works in `/demo` and against the fake robot. Not yet on the robot |
 | Camera → dashboard | USB webcam on the Pi | `robot.launch.py` starts `v4l2_camera` + `web_video_server` when a webcam is at `/dev/video0` (`camera:=auto`); the control room's camera tab finds `http://<pi>:8080/stream?topic=/image_raw` by itself | Tested against a fake stream. Not yet with Olivier's webcam |
 | Battery → dashboard | Hoverboard pack and BMS. Nothing measures it | The control room shows `/battery_state` if anything publishes it | No sensor |
 | Floor detection | Optional BMP390 on the Pi's I²C pins 1, 3, 5 and 6, address 0x77 | `switch_floor` is run by hand after each elevator ride | Not used by software yet |
@@ -48,7 +49,7 @@ The full contract is in the [firmware README](../hardware/firmware/pi-drive-cont
 
 1. **Handshake.** `hello` with a fresh session ID. The ESP32 replies `hello_ack` with its boot ID and wheel speed limit, then sends `state` every 40 ms.
 2. **Arm only when a person asks.** The motors start disarmed. The control room's **turn on** button calls the `drive/arm` service, and the bridge sends `arm`. The ESP32 refuses unless the wheels are calibrated, fault-free and still.
-3. **Stream.** While armed, the bridge sends `set_wheel_speeds` 25 times a second, in °/s per wheel. Remote control (`/cmd_vel_teleop`) wins over Nav2 (`/cmd_vel`) while it is fresh. A source that goes quiet for 0.5 s counts as zero, so the bridge streams zeros and the link stays up.
+3. **Stream.** While armed, the bridge sends `set_wheel_speeds` 25 times a second, in °/s per wheel. Both command sources are collision-checked first: remote control arrives on `/cmd_vel_teleop_safe` and Nav2 on `/cmd_vel`. Remote control wins while it is fresh. A source that goes quiet for 0.5 s counts as zero, so the bridge streams zeros and the link stays up.
 4. **Anything unexpected disarms.** The ESP32 cuts throttle 250 ms after the last command and latches `link_timeout`, and it disarms on any wheel fault. The bridge disarms when feedback goes stale, when the port drops, or on `drive/stop`. Nothing re-arms by itself. After a reconnect or a latched fault, the next **turn on** starts a fresh session first.
 
 `esp32_bridge` is the only program that may open the ESP32's port. Olivier's bench dashboard (`hotelbot-wheel-bench` service) and CLI also open it, so stop them first.
@@ -121,7 +122,7 @@ In the order the robot needs them:
    - lidar position and heading
 2. **Powered bench checks with the wheels lifted:** the pending rows in Olivier's [bench table](../hardware/firmware/raspberry-pi/README.md#powered-tests-with-both-wheels-secured-clear-of-the-ground). Then the same with `esp32_bridge` and the control room's drive tab. See [bringup.md](bringup.md).
 3. **The first real deliveries:** map, align, deliver on one floor, and measure stopping distance.
-4. **Nav2 Collision Monitor:** the design brief asks for it between the command sources and the bridge. Remote control isn't collision-checked yet, which is why it has lower speed limits.
+4. **Collision checking on the real robot:** Nav2's Collision Monitor now sits between both command sources and the bridge ([`collision_monitor.yaml`](../software/slam/hotelbot_slam/config/collision_monitor.yaml)). Check it with the measured footprint, and make sure the lidar doesn't see part of the robot. Remote control keeps its lower speed limits until then.
 5. **The rest:**
    - multi-floor trips on the real robot (the simulator already does the elevator flow)
    - speech

@@ -4,7 +4,11 @@
 It speaks the same topics, services and action as software/slam/hotelbot_slam's
 robot.launch.py (see src/robot/RosbridgeRobotClient.ts): motors start off and
 must be turned on, remote control drives it, Nav2 goals drive it in a straight
-line, and /initialpose moves it. No walls, no lidar. It also serves a test-card
+line, and /initialpose moves it. No walls and no lidar, but there is one
+invisible box 2 m behind the dock (BOX), out of the way of every room's
+route: the pretend collision check slows the robot near it and stops it 15 cm
+short, and says so on /teleop_collision_state and /nav_collision_state like
+Nav2's Collision Monitor. Reverse straight back from the dock to see it. It also serves a test-card
 webcam stream where web_video_server would (http://localhost:8080/stream), so
 the camera tab can be checked too (needs Pillow; skipped without it).
 
@@ -26,6 +30,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import websockets
 
 DOCK = (6.47, 16.88)
+BOX = (DOCK[0] - 2.0, DOCK[1])  # an invisible 30 cm box behind the dock (every room is east of it), map meters
+BOX_HALF = 0.15
+HALF_WIDTH = 0.28   # collision_monitor.yaml MarginStop.forward, half its width
+STOP_REACH = 0.385  # ... and how far ahead of the axle it reaches
+SLOW_REACH = 1.0    # roughly where FootprintApproach starts slowing at teleop speeds
+# nav2_msgs/CollisionMonitorState action_type
+NONE, STOP, APPROACH = 0, 1, 3
 
 
 class FakeRobot:
@@ -37,6 +48,25 @@ class FakeRobot:
         self.teleop = (0.0, 0.0, 0.0)  # v, w, time
         self.goal = None               # (id, x, y)
         self.source = 'idle'
+        self.collision = {'teleop': (NONE, ''), 'nav': (NONE, '')}
+
+    def check(self, v):
+        """Pretend Collision Monitor: how much of speed v is allowed, and the state it reports."""
+        if v == 0:
+            return v, (NONE, '')
+        c, s = math.cos(self.theta), math.sin(self.theta)
+        bx, by = BOX[0] - self.x, BOX[1] - self.y
+        ahead, side = bx * c + by * s, -bx * s + by * c
+        if v < 0:
+            ahead = -ahead
+        gap = ahead - BOX_HALF
+        if abs(side) > HALF_WIDTH + BOX_HALF or ahead < 0:
+            return v, (NONE, '')
+        if gap <= STOP_REACH:
+            return 0.0, (STOP, 'MarginStop')
+        if gap <= SLOW_REACH:
+            return v * 0.5, (APPROACH, 'FootprintApproach')
+        return v, (NONE, '')
 
     def step(self, dt):
         now = time.monotonic()
@@ -52,6 +82,8 @@ class FakeRobot:
             w = max(-1.0, min(1.0, 2 * err))
             v = 0.4 if abs(err) < 0.4 else 0.0
             self.source = 'nav'
+        if self.source != 'idle':
+            v, self.collision[self.source] = self.check(v)
         self.theta = math.remainder(self.theta + w * dt, math.tau)
         self.x += v * math.cos(self.theta) * dt
         self.y += v * math.sin(self.theta) * dt
@@ -93,6 +125,7 @@ async def serve(ws, robot):
 
     async def ticker():
         last_state = None
+        last_collision = {}
         while True:
             await asyncio.sleep(0.1)
             await publish('/web/pose', string({'x': robot.x, 'y': robot.y, 'theta': robot.theta, 'stamp': time.time()}))
@@ -102,6 +135,11 @@ async def serve(ws, robot):
             if state != last_state:
                 last_state = state
                 await publish('/drive/state', string(state))
+            # like Nav2, only when the action changes
+            for source, (action, zone) in robot.collision.items():
+                if last_collision.get(source) != (action, zone):
+                    last_collision[source] = (action, zone)
+                    await publish(f'/{source}_collision_state', {'action_type': action, 'polygon_name': zone})
 
     tick = asyncio.create_task(ticker())
     try:
