@@ -1,0 +1,87 @@
+# slam_toolbox settings for building a floor map (mapping.launch.py).
+#
+# How slam_toolbox works, in one paragraph:
+#   Every time the robot has moved far enough, it takes the newest lidar scan,
+#   starts from the wheel-odometry guess of where the robot is, and slides the
+#   scan around until it best lines up with the recent scans (scan matching).
+#   That pose becomes a node in a graph, linked to the previous node. When the
+#   robot comes back somewhere it has been before, the new scan also matches an
+#   old one (loop closure); that extra link lets the optimizer (Ceres) spread
+#   the accumulated drift over the whole loop. The map is drawn from all scans
+#   at their corrected poses.
+#
+# Values marked "tuned" were chosen with the tests in software/slam/evaluation.
+# Everything else is the slam_toolbox jazzy default.
+
+slam_toolbox:
+  ros__parameters:
+    # --- Frames and topics (must match wheel_odometry and the lidar driver) ---
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_link          # our odometry publishes odom -> base_link
+    scan_topic: /scan
+    mode: mapping
+
+    # --- When to add a scan to the graph ---
+    minimum_travel_distance: 0.3   # tuned: our robot is slow, so add nodes a bit more often
+    minimum_travel_heading: 0.3    # tuned: radians
+    scan_queue_size: 1             # async mode: always work on the newest scan
+    throttle_scans: 1
+    minimum_time_interval: 0.5
+
+    # --- Map output ---
+    resolution: 0.05               # 5 cm cells
+    max_laser_range: 12.0          # tuned: set to the lidar's real usable range
+    min_laser_range: 0.15          # ignore hits on the robot's own body
+    map_update_interval: 2.0       # seconds between /map publications
+    use_map_saver: true
+
+    # --- Timing ---
+    transform_publish_period: 0.05 # publish map -> odom at 20 Hz
+    transform_timeout: 0.2
+    tf_buffer_duration: 30.0
+    stack_size_to_use: 40000000
+    enable_interactive_mode: false # saves memory on the Pi
+
+    # --- Scan matching (local) ---
+    use_scan_matching: true
+    use_scan_barycenter: true
+    scan_buffer_size: 10
+    scan_buffer_maximum_scan_distance: 10.0
+    link_match_minimum_response_fine: 0.1
+    link_scan_maximum_distance: 1.5
+    # tuned: how far (m) a scan may slide from the odometry guess while matching. Doubling the
+    # default (0.5) lets SLAM absorb wheel slip and odometry jumps; it fixed the Freiburg 079
+    # dataset and improved every simulated scenario, for ~1.6x the CPU.
+    correlation_search_space_dimension: 1.0
+    correlation_search_space_resolution: 0.01
+    correlation_search_space_smear_deviation: 0.1
+    distance_variance_penalty: 0.5
+    angle_variance_penalty: 1.0
+    fine_search_angle_offset: 0.00349
+    coarse_search_angle_offset: 0.349
+    coarse_angle_resolution: 0.0349
+    minimum_angle_penalty: 0.9
+    minimum_distance_penalty: 0.5
+    use_response_expansion: true
+    min_pass_through: 2
+    occupancy_threshold: 0.1
+
+    # --- Loop closure ---
+    do_loop_closing: true
+    loop_search_maximum_distance: 3.0
+    loop_match_minimum_chain_size: 10
+    loop_match_maximum_variance_coarse: 3.0
+    loop_match_minimum_response_coarse: 0.35
+    loop_match_minimum_response_fine: 0.45
+    loop_search_space_dimension: 8.0
+    loop_search_space_resolution: 0.05
+    loop_search_space_smear_deviation: 0.03
+
+    # --- Graph optimizer ---
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
