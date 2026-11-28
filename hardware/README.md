@@ -1,5 +1,7 @@
 # HotelBot documentation
 
+The robot's hardware: firmware, bench tools, wiring and the motor mount. It came from the HotelBot repo and is now part of the Posty Bot monorepo. [docs/system.md](../docs/system.md) shows how it connects to the ROS 2 software in [software/](../software).
+
 ## System and Waveshare ESP32-S3-Zero
 
 - [System diagram](models/motor-mount/system-diagram.html) — Pi, ESP32, power and the proposed USB control interface.
