@@ -80,3 +80,9 @@ Several teammates may each be using Claude Code at once. Sessions can't see each
 3. **One branch per task.** Push it and open a draft PR early, linking the issue (`Closes #N`), so teammates can see the work in progress.
 4. **Keep PRs small and merge them soon.** Merge only when every check in `.github/workflows/checks.yml` is green; a red ✗ means fix first. After merging, delete the branch and pull `main`.
 5. **Never push to, rebase or delete a teammate's branch** without asking them.
+
+**GitHub Issues are the to-do list.** When asked to "work on #N", start with `gh issue view N --comments` and follow the steps above.
+
+When suggesting new work, file it as an issue that a fresh session could pick up cold: what to do, why, which files, and when it counts as done.
+
+**The goal is to win the hackathon, whose prompt is "a web app that integrates VoiceOS".** Rank work by what judges will see: the VoiceOS integration showing in the web app, a live demo, polish, and reliability. Housekeeping comes after.
