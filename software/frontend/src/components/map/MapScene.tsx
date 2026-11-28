@@ -5,7 +5,7 @@ import { worldSize } from '../../lib/grid';
 import type { FloorPlan } from '../../robot/types';
 import { useRobot } from '../../robot/store';
 import { BRAND } from '../../brand';
-import { DestinationLabelOverlay, DestinationLabelProjector } from './DestinationLabels';
+import { DestinationLabelOverlay, DestinationLabelProjector, type LabelItem } from './DestinationLabels';
 import { SceneContents } from './SceneContents';
 import { COLORS } from './coords';
 
@@ -20,7 +20,8 @@ function CameraRig({ plan, view }: { plan: FloorPlan; view: View }) {
 
   useEffect(() => {
     if (view === 'top') camera.position.set(cx, Math.max(w, h) * 1.05, cz + 0.01);
-    else camera.position.set(cx, h * 1.1, cz + h * 1.05);
+    // pull back far enough that the whole width fits, including the elevator at the east wall
+    else camera.position.set(cx, Math.max(w * 0.7, h * 1.1), cz + Math.max(w * 0.8, h * 1.05));
     controls.current?.target.set(cx, 0, cz);
     controls.current?.update();
   }, [view, camera, cx, cz, w, h]);
@@ -41,6 +42,14 @@ export function MapScene({ plan }: { plan: FloorPlan }) {
   const [view, setView] = useState<View>('perspective');
   const clickMode = useRobot((s) => s.clickMode);
   const labels = useRef(new Map<string, HTMLElement>());
+  const client = useRobot((s) => s.client);
+  // rooms are clickable labels; elevators on this floor get a passive label
+  const labelItems: LabelItem[] = [
+    ...plan.destinations,
+    ...(client?.getBuilding().elevators ?? [])
+      .filter((e) => e.doors[plan.floor])
+      .map((e) => ({ id: e.id, name: `▲▼ ${e.name}`, position: e.doors[plan.floor], passive: true })),
+  ];
 
   return (
     <div className="relative h-full w-full">
@@ -49,9 +58,9 @@ export function MapScene({ plan }: { plan: FloorPlan }) {
         <fog attach="fog" args={[COLORS.background, 28, 60]} />
         <CameraRig plan={plan} view={view} />
         <SceneContents plan={plan} />
-        <DestinationLabelProjector destinations={plan.destinations} labels={labels} />
+        <DestinationLabelProjector destinations={labelItems} labels={labels} />
       </Canvas>
-      <DestinationLabelOverlay destinations={plan.destinations} labels={labels} />
+      <DestinationLabelOverlay destinations={labelItems} labels={labels} />
 
       <div className="pointer-events-none absolute left-3 top-3 flex flex-col items-start gap-2">
         <div className="pointer-events-auto flex overflow-hidden rounded-[9px_12px_8px_11px] border-2 border-ink bg-card text-sm shadow-[2px_2px_0_var(--color-ink)]">
@@ -65,6 +74,9 @@ export function MapScene({ plan }: { plan: FloorPlan }) {
             </button>
           ))}
         </div>
+        <span className="-rotate-2 rounded-[4px_7px_5px_6px] border-[2.5px] border-mail-blue bg-card px-2 py-0.5 font-mono text-sm font-bold uppercase tracking-wider text-mail-blue">
+          floor {plan.floor}
+        </span>
         <p className="font-hand text-xl leading-tight text-ink-soft">
           {clickMode === 'obstacle'
             ? 'click the floor to drop a box in the way'

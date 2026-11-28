@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { floorPlan } from '../data/floorplan';
+import { building } from '../data/floorplan';
 import { pathLength } from '../lib/grid';
 import type { RobotClient } from './RobotClient';
 import { createRosbridgeClient } from './RosbridgeRobotClient';
@@ -25,6 +25,7 @@ interface RobotStore {
   clearPending(): void;
   sendPending(): Promise<void>;
   cancel(): void;
+  confirmElevator(): void;
   returnHome(): Promise<void>;
   setClickMode(mode: ClickMode): void;
   mapClick(p: Point2D): void;
@@ -45,7 +46,7 @@ export const useRobot = create<RobotStore>((set, get) => ({
       client =
         mode === 'ros'
           ? createRosbridgeClient(import.meta.env.VITE_ROSBRIDGE_URL ?? 'ws://localhost:9090')
-          : new SimRobotClient(floorPlan);
+          : new SimRobotClient(building);
     } catch (e) {
       set({ error: (e as Error).message });
       return () => {};
@@ -55,7 +56,7 @@ export const useRobot = create<RobotStore>((set, get) => ({
       // keep the preview fresh while the robot moves or obstacles change
       const pending = get().pendingGoal;
       if (pending) {
-        set({ previewPath: client.planPath(pending.position) });
+        set({ previewPath: client.planPath(pending.position, pending.floor) });
       }
     });
     const unlog = client.onLog((e) => set((s) => ({ logs: [e, ...s.logs].slice(0, MAX_LOG) })));
@@ -72,7 +73,7 @@ export const useRobot = create<RobotStore>((set, get) => ({
   pickGoal(goal) {
     const client = get().client;
     if (!client) return;
-    set({ pendingGoal: goal, previewPath: client.planPath(goal.position) });
+    set({ pendingGoal: goal, previewPath: client.planPath(goal.position, goal.floor) });
   },
 
   clearPending() {
@@ -90,6 +91,10 @@ export const useRobot = create<RobotStore>((set, get) => ({
     get().client?.cancel();
   },
 
+  confirmElevator() {
+    get().client?.confirmElevator?.();
+  },
+
   async returnHome() {
     const client = get().client;
     if (!client) return;
@@ -102,10 +107,10 @@ export const useRobot = create<RobotStore>((set, get) => ({
   },
 
   mapClick(p) {
-    const { clickMode, client } = get();
+    const { clickMode, client, snapshot } = get();
     if (!client) return;
     if (clickMode === 'obstacle') client.addObstacle?.(p);
-    else get().pickGoal({ position: p });
+    else get().pickGoal({ position: p, floor: snapshot?.floor });
   },
 }));
 

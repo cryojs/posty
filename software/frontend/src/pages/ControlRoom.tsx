@@ -36,6 +36,8 @@ export function ControlRoom({ demo }: { demo: boolean }) {
   const attach = useRobot((s) => s.attach);
   const client = useRobot((s) => s.client);
   const connected = useRobot((s) => s.snapshot?.connected ?? false);
+  // re-render when the robot changes floor so we pick up the new floor's map
+  const floor = useRobot((s) => s.snapshot?.floor);
   const error = useRobot((s) => s.error);
   const navigate = useNavigate();
   const mode = demo ? 'sim' : (import.meta.env.VITE_ROBOT_MODE ?? 'sim');
@@ -90,14 +92,14 @@ export function ControlRoom({ demo }: { demo: boolean }) {
       {error && <div className="border-b-2 border-mail-red bg-mail-red/10 px-4 py-2 font-hand text-xl text-mail-red">uh oh: {error}</div>}
 
       {plan && (
-        <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <main data-floor={floor} className="flex min-h-0 flex-1 flex-col lg:flex-row">
           <div className="h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
             <MapScene plan={plan} />
           </div>
           <aside className="flex min-h-0 flex-col gap-5 overflow-y-auto border-ink/80 bg-paper-2/50 p-4 pt-6 lg:w-[380px] lg:border-l-2">
             <CameraFeed plan={plan} />
             <StatsPanel />
-            <MissionControls plan={plan} />
+            <MissionControls building={client!.getBuilding()} />
             <EventLog />
           </aside>
         </main>
