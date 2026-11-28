@@ -37,7 +37,7 @@ This is the map of every link in Posty Bot, from the web page down to the wheels
 | Floor plan ⇄ robot map | — | [`align_maps`](../software/slam/hotelbot_slam/hotelbot_slam/alignment/align_maps.py) → `alignment:=` → `/web/alignment` | Works. Run it once per saved map |
 | Control room ⇄ robot | — | [`RosbridgeRobotClient.ts`](../software/frontend/src/robot/RosbridgeRobotClient.ts) over rosbridge | Tested against a fake rosbridge ([`fake_rosbridge.py`](../software/frontend/tools/fake_rosbridge.py)) |
 | Remote control | — | Control room drive tab → `/cmd_vel_teleop` → `esp32_bridge` | Works in the simulator and against the fake robot |
-| Camera → dashboard | Optional USB camera | `robot.launch.py camera:=true` (v4l2_camera + web_video_server), `?camera=<url>` in the control room | Optional, not wired |
+| Camera → dashboard | USB webcam on the Pi | `robot.launch.py` starts `v4l2_camera` + `web_video_server` when a webcam is at `/dev/video0` (`camera:=auto`); the control room's camera tab finds `http://<pi>:8080/stream?topic=/image_raw` by itself | Tested against a fake stream. Not yet with Olivier's webcam |
 | Battery → dashboard | Hoverboard pack and BMS. Nothing measures it | The control room shows `/battery_state` if anything publishes it | No sensor |
 | Floor detection | Optional BMP390 on the Pi's I²C pins 1, 3, 5 and 6, address 0x77 | `switch_floor` is run by hand after each elevator ride | Not used by software yet |
 | Speech | USB mic and a speaker on the Pi's 3.5 mm jack | — | Not started |

@@ -15,19 +15,59 @@ physical paths under /dev/serial/by-path/ (see hardware/firmware/raspberry-pi/RE
 Only one program may open the ESP32 port: stop the HotelBot bench dashboard first
 (sudo systemctl stop hotelbot-wheel-bench).
 
-Then open the control room with VITE_ROBOT_MODE=ros pointed at ws://<pi>:9090.
+Then open the control room at /control?robot=ws://<pi>:9090. A USB webcam on the Pi
+shows up in its camera tab by itself (camera:=auto).
 """
 
 import os
 import sys
 
-from ament_index_python.packages import get_package_share_directory
+from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import EqualsSubstitution, EnvironmentVariable, LaunchConfiguration as Arg, PathJoinSubstitution
 from launch_ros.actions import Node
+
+CAMERA_PACKAGES = ('v4l2_camera', 'web_video_server')
+
+
+def installed(package):
+    try:
+        get_package_share_directory(package)
+        return True
+    except PackageNotFoundError:
+        return False
+
+
+def camera(context):
+    """USB webcam -> /image_raw -> MJPEG on http://<pi>:<camera_port>/stream?topic=/image_raw.
+
+    camera:=auto (the default) starts it only when the webcam and both packages
+    are there, so a robot without a camera still launches. The control room finds
+    the stream on the same host as rosbridge by itself.
+    """
+    mode = Arg('camera').perform(context)
+    device = Arg('camera_device').perform(context)
+    if mode == 'false':
+        return []
+    missing = [p for p in CAMERA_PACKAGES if not installed(p)]
+    if missing:
+        hint = 'sudo apt install ' + ' '.join('ros-jazzy-' + p.replace('_', '-') for p in missing)
+        return [LogInfo(msg=f'Camera off: {", ".join(missing)} not installed ({hint}).')]
+    if not os.path.exists(device):
+        return [LogInfo(msg=f'Camera off: no webcam at {device}. Plug one in or set camera_device:=.')]
+    return [
+        LogInfo(msg=f'Camera on: {device} -> http://<this pi>:{Arg("camera_port").perform(context)}'
+                    '/stream?topic=/image_raw'),
+        Node(package='v4l2_camera', executable='v4l2_camera_node', name='camera', output='screen',
+             parameters=[{'video_device': device, 'image_size': [640, 480], 'time_per_frame': [1, 15],
+                          'camera_frame_id': 'camera'}]),
+        Node(package='web_video_server', executable='web_video_server', name='web_video_server',
+             output='screen', parameters=[{'port': int(Arg('camera_port').perform(context))}]),
+    ]
+
 
 PASS_THROUGH = ('robot_params', 'laser_x', 'laser_y', 'laser_yaw', 'laser_frame', 'esp32_port')
 
@@ -85,8 +125,11 @@ def generate_launch_description():
         DeclareLaunchArgument('laser_yaw', default_value='0.0', description='rad; pi if mounted backwards'),
         DeclareLaunchArgument('rosbridge', default_value='true'),
         DeclareLaunchArgument('rosbridge_port', default_value='9090'),
-        DeclareLaunchArgument('camera', default_value='false',
-                              description='USB camera + web_video_server on port 8080 for the dashboard'),
+        DeclareLaunchArgument('camera', default_value='auto', choices=['auto', 'true', 'false'],
+                              description='USB webcam stream for the control room; auto starts it when one is plugged in'),
+        DeclareLaunchArgument('camera_device', default_value='/dev/video0'),
+        DeclareLaunchArgument('camera_port', default_value='8080',
+                              description='web_video_server port; the control room expects 8080'),
 
         mapping,
         navigation,
@@ -99,8 +142,5 @@ def generate_launch_description():
         Node(package='rosbridge_server', executable='rosbridge_websocket', name='rosbridge',
              condition=IfCondition(Arg('rosbridge')), parameters=[{'port': Arg('rosbridge_port')}]),
 
-        Node(package='v4l2_camera', executable='v4l2_camera_node', name='camera',
-             condition=IfCondition(Arg('camera')), parameters=[{'image_size': [640, 480]}]),
-        Node(package='web_video_server', executable='web_video_server', name='web_video_server',
-             condition=IfCondition(Arg('camera'))),
+        OpaqueFunction(function=camera),
     ])

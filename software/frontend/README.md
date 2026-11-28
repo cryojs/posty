@@ -57,7 +57,7 @@ The data types follow ROS conventions: the map is a `nav_msgs/OccupancyGrid`, wi
 | --- | --- | --- |
 | `VITE_ROBOT_MODE` | `sim` | `ros` makes `/control` use the real robot over rosbridge |
 | `VITE_ROSBRIDGE_URL` | `ws://localhost:9090` | rosbridge websocket on the Pi |
-| `VITE_CAMERA_URL` | none | MJPEG stream for the camera tab, e.g. `http://<pi>:8080/stream?topic=/image_raw` |
+| `VITE_CAMERA_URL` | the robot's host, port 8080 | MJPEG stream for the camera tab. By default the control room uses `http://<rosbridge host>:8080/stream?topic=/image_raw`, where `robot.launch.py` serves the webcam |
 | `VITE_MAP` | `eng` | `placeholder` swaps in the pretend two-floor building (shows the elevator flow) |
 | `BASE_PATH` | `/` | build-time base path (CI sets it for GitHub Pages) |
 
@@ -101,13 +101,13 @@ Top to bottom: a status line (what Posty Bot is doing, where it's going, distanc
 
 ## Connect to the real robot
 
-Start the robot (`ros2 launch hotelbot_slam robot.launch.py …`, see [docs/system.md](../../docs/system.md)), then open `/control?robot=ws://<pi>:9090` from `npm run dev` on a laptop on the same network. `?robot=` switches `/control` to the live robot without a rebuild; `?camera=<url>` sets the camera stream the same way. The GitHub Pages site is served over https, and browsers block it from opening a plain `ws://` connection, so use the dev server (or `npm run preview`) for the real robot.
+Start the robot (`ros2 launch hotelbot_slam robot.launch.py …`, see [docs/system.md](../../docs/system.md)), then open `/control?robot=ws://<pi>:9090` from `npm run dev` on a laptop on the same network. `?robot=` switches `/control` to the live robot without a rebuild. The camera tab finds the robot's webcam stream on the same host by itself; `?camera=<url>` overrides it and `?camera=off` turns it off. Until the stream answers it shows the map-drawn view and keeps retrying. The GitHub Pages site is served over https, and browsers block it from opening a plain `ws://` connection, so use the dev server (or `npm run preview`) for the real robot.
 
 To work on the live-robot screens without the Pi, run the pretend robot and point the control room at it:
 
 ```sh
-pip install websockets
-npm run fake-robot            # ws://localhost:9090
+pip install websockets pillow
+npm run fake-robot            # ws://localhost:9090, plus a test-card webcam on :8080
 # then open http://localhost:5173/control?robot=ws://localhost:9090
 ```
 

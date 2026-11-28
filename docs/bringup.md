@@ -15,7 +15,7 @@ Ubuntu Server 24.04 ARM64 with the [ROS 2 Jazzy apt source](https://docs.ros.org
 sudo apt install ros-jazzy-ros-base ros-jazzy-slam-toolbox ros-jazzy-navigation2 \
   ros-jazzy-rosbridge-server python3-serial python3-colcon-common-extensions \
   ros-jazzy-eigen3-cmake-module build-essential cmake git libeigen3-dev libboost-dev
-# optional camera for the dashboard
+# the webcam stream for the control room's camera tab
 sudo apt install ros-jazzy-v4l2-camera ros-jazzy-web-video-server
 
 git clone https://github.com/otterbox901/tx26-delivery-bot.git ~/tx26-delivery-bot
@@ -99,6 +99,7 @@ Check each row, and write down what you saw:
 | **turn off** while holding ↑ | Wheels stop. The card says stopped by the operator |
 | Unplug the ESP32 USB while driving | Wheels stop (firmware watchdog, 250 ms). The card says the link was lost. Plug back in: still off until **turn on** |
 | `Ctrl+C` the launch while driving | Wheels stop |
+| Camera tab (webcam plugged into the Pi) | Shows **LIVE** and the webcam picture. The launch log says `Camera on: /dev/video0`, or why it's off |
 
 If a wheel turns the wrong way, fix it in the firmware (`forwardLevel` in `drive_config.h`), not in the Pi config. The counts and the drive direction must agree.
 
@@ -152,3 +153,5 @@ Before demoing near people, measure the stopping distance from 0.5 m/s with **tu
 | Map smears when turning | The lidar yaw or position is off, or `track_width_m` is off |
 | Control room can't connect from GitHub Pages | Browsers block `ws://` from an https page. Use `npm run dev` on a laptop |
 | `ldlidar_stl_ros2` not found | Source `~/hotelbot/slam_ws/install/setup.bash` (step 1) |
+| Camera tab shows the map view, "no webcam stream" | Read the `Camera off: …` line in the launch log. The webcam may be at another device (`v4l2-ctl --list-devices`, then `camera_device:=/dev/video2`), or the camera packages are missing. Open `http://<pi>:8080/` to see what web_video_server is serving |
+| Webcam picture is choppy | It streams 640×480 at 15 fps as JPEG quality 60. Lower `&quality=` with `?camera=<url>` if the Wi-Fi is weak |

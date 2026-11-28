@@ -11,14 +11,26 @@ import { MissionControls } from '../components/dashboard/MissionControls';
 import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
 import { MapScene } from '../components/map/MapScene';
-import { type Panel, useRobot } from '../robot/store';
+import { type Panel, rosbridgeUrl, useRobot } from '../robot/store';
 import planPoster from '../assets/eng_lg_plan.png';
 
 const LAUNCH_KEY = 'posty-control-launched';
 
-/** MJPEG stream for the dashboard camera: ?camera=<url>, or VITE_CAMERA_URL (web_video_server on the Pi). */
+/**
+ * MJPEG stream for the camera tab: ?camera=<url> (or ?camera=off), VITE_CAMERA_URL, or else
+ * web_video_server on port 8080 of the robot that rosbridge points at, which is
+ * where robot.launch.py puts it.
+ */
 function cameraUrl(): string | undefined {
-  return new URLSearchParams(location.search).get('camera') || import.meta.env.VITE_CAMERA_URL || undefined;
+  const fromQuery = new URLSearchParams(location.search).get('camera');
+  if (fromQuery === 'off') return undefined;
+  if (fromQuery || import.meta.env.VITE_CAMERA_URL) return fromQuery || import.meta.env.VITE_CAMERA_URL;
+  try {
+    const host = new URL(rosbridgeUrl()).hostname;
+    return `http://${host}:8080/stream?topic=/image_raw&type=mjpeg&quality=60`;
+  } catch {
+    return undefined;
+  }
 }
 
 const PANELS: { id: Panel; label: string }[] = [
