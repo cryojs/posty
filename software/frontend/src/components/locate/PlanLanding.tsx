@@ -6,7 +6,7 @@ import { worldSize } from '../../lib/grid';
 import { useRobot } from '../../robot/store';
 import type { FloorPlan } from '../../robot/types';
 import { FOLLOW_OFFSET } from '../map/MapScene';
-import { isLargeMap } from '../map/SceneContents';
+import { SceneContents, isLargeMap } from '../map/SceneContents';
 import { COLORS, toScene } from '../map/coords';
 import { clamp01, now, smooth } from './motion';
 import { END_VH, ENG_FRAME, HANDOFF_VH, IN_TIME, drawTmu, inVh, mapView } from './tmuZoom';
@@ -18,9 +18,17 @@ import { END_VH, ENG_FRAME, HANDOFF_VH, IN_TIME, drawTmu, inVh, mapView } from '
  * keeps zooming until the 3D floor is ready, then the 3D view takes over: still coming
  * down, it tips and turns onto the control room's follow camera while its view narrows
  * onto the map panel. Then it fades out over the live map, which shows the same view.
+ *
+ * A map with no drawing (the lidar map) is drawn in 3D the way the control room draws it
+ * (pencil grid and the walls the lidar found), so the zoom still lands on exactly what
+ * the map panel shows. The architect's drawing doesn't match the lidar map line for line,
+ * so the hand-over is a slower dissolve instead of a quick cross-fade.
  */
 
 const REVEAL = 0.6;
+/** cross-fade from the flat drawing to the 3D floor: quick when they match, a dissolve when they don't */
+const XFADE_MATCHED = 0.15;
+const XFADE_DISSOLVE = 0.9;
 const HALF_FOV = THREE.MathUtils.degToRad(45 / 2);
 const lg = Math.log;
 
@@ -51,6 +59,17 @@ function PlanImage({ plan, url, onLoaded }: { plan: FloorPlan; url: string; onLo
       <meshBasicMaterial map={tex} toneMapped={false} />
     </mesh>
   );
+}
+
+/** The control room's own 3D floor (grid and walls), for maps without a drawing; ready once drawn. */
+function MapFloor({ plan, onLoaded }: { plan: FloorPlan; onLoaded: () => void }) {
+  const drawn = useRef(false);
+  useFrame(() => {
+    if (drawn.current) return;
+    drawn.current = true;
+    onLoaded();
+  });
+  return <SceneContents plan={plan} interactive={false} />;
 }
 
 /**
@@ -164,6 +183,9 @@ export function PlanLanding({
     let raf = 0;
     let handed = false;
     let handedAt = 0;
+    /** when the fade out over the control room began (0 = not yet) */
+    let fadeAt = 0;
+    const xfade = plan?.planImage ? XFADE_MATCHED : XFADE_DISSOLVE;
     const loop = () => {
       const t = now();
       const c = clock.current;
@@ -180,21 +202,22 @@ export function PlanLanding({
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         drawTmu(ctx, null, mapView(Math.max(vh, END_VH)), fl.clientWidth, fl.clientHeight);
       }
-      if (!handed && t - c.inStart > IN_TIME + 3) {
-        // the robot's map never arrived: get out of the way and let the control room say why
-        onDoneRef.current();
-        return;
+      if (!handed && !fadeAt && t - c.inStart > IN_TIME + 3) {
+        // the robot's map never arrived: fade out of the way and let the control room say why
+        fadeAt = t;
       }
-      if (!handed && c.loaded && c.panel && plan) {
+      if (!handed && !fadeAt && c.loaded && c.panel && plan) {
         handed = true;
         handedAt = t;
       }
       if (handed) {
-        // the 3D floor is drawn to match the flat one, so a quick cross-fade is enough
-        if (three.current) three.current.style.opacity = String(smooth(0, 0.15, t - handedAt));
-        const left = c.inStart + IN_TIME - t;
-        if (root.current) root.current.style.opacity = String(smooth(-REVEAL, 0, left));
-        if (left <= -REVEAL) {
+        if (three.current) three.current.style.opacity = String(smooth(0, xfade, t - handedAt));
+        // fade out once the zoom has landed, but never before the 3D floor has fully faded in
+        if (!fadeAt && t >= Math.max(c.inStart + IN_TIME, handedAt + xfade)) fadeAt = t;
+      }
+      if (fadeAt) {
+        if (root.current) root.current.style.opacity = String(1 - smooth(0, REVEAL, t - fadeAt));
+        if (t - fadeAt >= REVEAL) {
           onDoneRef.current();
           return;
         }
@@ -226,10 +249,12 @@ export function PlanLanding({
             <color attach="background" args={[COLORS.background]} />
             <fog attach="fog" args={[COLORS.background, 30, 80]} />
             <PlanRig clock={clock.current} plan={plan} />
-            {plan.planImage && (
+            {plan.planImage ? (
               <Suspense fallback={null}>
                 <PlanImage plan={plan} url={plan.planImage} onLoaded={onLoaded} />
               </Suspense>
+            ) : (
+              <MapFloor plan={plan} onLoaded={onLoaded} />
             )}
           </Canvas>
         </div>
