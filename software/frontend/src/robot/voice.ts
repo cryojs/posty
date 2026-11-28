@@ -134,6 +134,19 @@ const DEICTIC = new Set([
   'what i m pointing at', 'what i picked', 'what i clicked',
 ]);
 
+// any of these, in a sentence that names no place, means "where I'm pointing" ("come here", "move there")
+const POINTER_WORDS = /\b(there|here|this|that|cursor|mouse|pointer|pointing|pointed|hovering|highlighted|selected|picked|clicked)\b/;
+
+export function mentionsPointer(said: string): boolean {
+  return POINTER_WORDS.test(said.toLowerCase());
+}
+
+/** The place named somewhere in a sentence ("move to room b now"), or null. No guessing. */
+function namedIn(said: string, places: Destination[]): Destination | null {
+  const text = ` ${normalize(said)} `;
+  return [...places].sort((a, b) => b.name.length - a.name.length).find((d) => text.includes(` ${normalize(d.name)} `)) ?? null;
+}
+
 /** True for "there", "this room", "where I'm pointing"... (not "room B"). */
 export function isDeictic(said: string): boolean {
   const words = said.toLowerCase().replace(/[^a-z ]+/g, ' ').split(/\s+/).filter((w) => w && !DEICTIC_FILLER.has(w));
@@ -172,7 +185,7 @@ export function findPlace(said: string, places: Destination[]): Destination | nu
  * A typed sentence -> which tool VoiceOS would pick, for the demo's "say something" box.
  * A crude stand-in for VoiceOS's agent, good enough for the examples we show.
  */
-export function understand(text: string): { tool: VoiceTool; said?: string } {
+export function understand(text: string, places: Destination[] = []): { tool: VoiceTool; said?: string } {
   const t = text.toLowerCase().replace(/[’']/g, "'");
   if (/\b(stop|cancel|halt|freeze)\b/.test(t)) return { tool: 'stop_posty' };
   if (/\bwhat('s| is| am i)\b.*\b(pointing|this|that|hovering|cursor|mouse)\b|\bwhich room is (this|that)\b/.test(t)) return { tool: 'what_am_i_pointing_at' };
@@ -181,6 +194,9 @@ export function understand(text: string): { tool: VoiceTool; said?: string } {
   if (/\b(where can|which (rooms|places)|list|options)\b/.test(t)) return { tool: 'list_destinations' };
   if (/\b(where|status|doing|there yet)\b/.test(t)) return { tool: 'where_is_posty' };
   if (/\b(come back|return|go home|home|base|dock)\b/.test(t)) return { tool: 'send_posty_home' };
+  // "come here", "move there", "drive to this point": no place named, so it's the pointer
+  // (needs the places to tell "take this to room B" from "come here")
+  if (places.length && mentionsPointer(t) && !namedIn(t, places) && !findPlace(t, places)) return { tool: 'send_posty_there' };
   return { tool: 'deliver_to', said: text };
 }
 
@@ -201,7 +217,7 @@ export async function runVoiceTool(
 
   switch (tool) {
     case 'deliver_to': {
-      if (isDeictic(said ?? '')) return runVoiceTool(client, 'send_posty_there', said, screen);
+      if (isDeictic(said ?? '') || (mentionsPointer(said ?? '') && !namedIn(said ?? '', places))) return runVoiceTool(client, 'send_posty_there', said, screen);
       const words = normalize(said ?? '');
       if (HOME_WORDS.has(words)) return runVoiceTool(client, 'send_posty_home', said);
       const place = findPlace(said ?? '', places);

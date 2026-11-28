@@ -213,7 +213,8 @@ function Composer() {
   const [text, setText] = useState('');
   const say = useCallback(
     (sentence: string) => {
-      const { tool, said } = understand(sentence);
+      const places = useRobot.getState().client?.getBuilding().floors.flatMap((f) => f.destinations) ?? [];
+      const { tool, said } = understand(sentence, places);
       void tryVoice(tool, said);
     },
     [tryVoice],
