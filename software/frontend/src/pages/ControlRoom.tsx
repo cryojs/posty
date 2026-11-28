@@ -4,14 +4,15 @@ import { setLoggedIn } from '../auth';
 import { BRAND } from '../brand';
 import { Launch } from '../components/Launch';
 import { Logo } from '../components/doodles';
-import { ActivityPanel } from '../components/dashboard/ActivityPanel';
+import { EventLog } from '../components/dashboard/EventLog';
 import { CameraFeed } from '../components/dashboard/CameraFeed';
 import { DemoTools } from '../components/dashboard/DemoTools';
 import { DrivePanel } from '../components/dashboard/DrivePanel';
+import { Landmarks } from '../components/dashboard/Landmarks';
 import { MissionControls } from '../components/dashboard/MissionControls';
 import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
-import { VoiceBanner } from '../components/dashboard/Voice';
+import { PointerHint, VoiceBanner, VoicePanel } from '../components/dashboard/Voice';
 import { MapScene } from '../components/map/MapScene';
 import { type Panel, rosbridgeUrl, useRobot } from '../robot/store';
 import planPoster from '../assets/eng_lg_plan.png';
@@ -67,7 +68,7 @@ function Shortcuts() {
     <details className="text-ink-faint">
       <summary className="cursor-pointer list-none font-mono text-[10px] uppercase tracking-widest hover:text-ink-soft">keyboard shortcuts</summary>
       <p className="mt-1 font-mono text-[10px] leading-relaxed">
-        1–0 pick a room · ⏎ send · space stop · esc never mind · h home · f follow · wasd look around (drives on the drive tab)
+        1–0 pick a room · ⏎ send · space stop · esc never mind · h home · f follow · hold v talk to {BRAND.short} · wasd look around (drives on the drive tab)
       </p>
     </details>
   );
@@ -133,6 +134,8 @@ export function ControlRoom({ demo }: { demo: boolean }) {
   const connected = useRobot((s) => s.snapshot?.connected ?? false);
   // re-render when the robot changes floor so we pick up the new floor's map
   const floor = useRobot((s) => s.snapshot?.floor);
+  // and when the robot sends a new map or landmarks
+  useRobot((s) => s.snapshot?.mapVersion);
   const error = useRobot((s) => s.error);
   const navigate = useNavigate();
   // ?robot=ws://<pi>:9090 links the live robot without a rebuild
@@ -228,16 +231,19 @@ export function ControlRoom({ demo }: { demo: boolean }) {
           <div className="relative h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
             <MapScene plan={plan} />
             <VoiceBanner />
+            <PointerHint />
           </div>
           <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-ink/80 bg-paper-2/50 p-4 lg:w-[380px] lg:border-l-2 [&>*]:shrink-0">
             <CameraFeed plan={plan} streamUrl={client?.isSimulated ? undefined : cameraUrl()} />
             <StatsPanel />
+            <VoicePanel title={<h3 className="font-hand text-2xl leading-none text-ink">voice</h3>} />
             <MotorsCard />
-            <PanelTabs />
             {panel === 'drive' ? <DrivePanel /> : <MissionControls building={client!.getBuilding()} />}
+            <Landmarks />
             <DemoTools />
-            <ActivityPanel />
+            <EventLog />
             <Shortcuts />
+            <PanelTabs />
           </aside>
         </main>
       )}

@@ -39,6 +39,10 @@ Joystick driving continues while held and receiving updates. Release, press Esca
 
 The remote control and wheel bench share one ESP32 connection and one hold at a time. The wheel bench retains its four-second test limit.
 
+### Camera
+
+The Remote control page shows the Pi's webcam above the joystick. `bench_web.py` relays the stream at `/camera`, so it comes through the same SSH tunnel with no extra ports. Start a camera stream on the Pi first, either with `python3 software/camera/stream_camera.py` from the repo root or with `robot.launch.py`'s camera. Both serve `http://127.0.0.1:8080/stream?topic=/image_raw`. With no stream running, the page says **Camera offline** and keeps retrying every three seconds. Use `--camera-url` to point at a different stream, or `--camera-url ''` to turn the camera off. The video pauses while the tab is hidden. It can lag behind the robot, so keep the robot in view as well.
+
 ## Powered tests with both wheels secured clear of the ground
 
 Complete the [ESP32 calibration checks](../pi-drive-controller/README.md#commissioning) first. Confirm that `status` reports `ready=True` with no faults. Keep the motor-power disconnect within reach. Positive targets turn a wheel chassis-forward. Press Ctrl+C to abort a running test. The tool attempts an explicit stop on interruption, and the board watchdog handles loss of commands. Zero throttle allows the wheels to coast.

@@ -9,6 +9,7 @@ import itertools
 import json
 import sys
 import threading
+import time
 
 from ws_client import WebSocket
 
@@ -18,6 +19,7 @@ class Rosbridge:
         self.url = url
         self.ws = None
         self.latest = {}            # topic -> last message
+        self.received = {}          # topic -> time.time() it arrived
         self.replies = {}           # service call id -> [event, reply]
         self.on_action = None       # called with (op, goal_id, message) for action feedback/results
         self.ids = itertools.count(1)
@@ -80,6 +82,7 @@ class Rosbridge:
         if op == 'publish':
             with self.changed:
                 self.latest[m['topic']] = m['msg']
+                self.received[m['topic']] = time.time()
                 self.changed.notify_all()
         elif op == 'service_response' and m.get('id') in self.replies:
             event, reply = self.replies[m['id']]
@@ -92,6 +95,12 @@ class Rosbridge:
         """The latest message on a subscribed topic, waiting up to timeout_s for the first one."""
         with self.changed:
             self.changed.wait_for(lambda: topic in self.latest or not self.ws, timeout_s)
+            return self.latest.get(topic)
+
+    def wait_for_newer(self, topic, after, timeout_s):
+        """The first message on a topic that arrives after time `after` (time.time()), or the latest after timeout_s."""
+        with self.changed:
+            self.changed.wait_for(lambda: self.received.get(topic, 0) > after or not self.ws, timeout_s)
             return self.latest.get(topic)
 
     def call_service(self, service, srv_type, timeout_s=5.0):
