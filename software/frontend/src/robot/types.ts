@@ -132,6 +132,25 @@ export interface RobotSnapshot {
   safety: SafetyState | null;
   /** bumps when the robot sends a new map or landmarks, so the UI redraws getFloorPlan() */
   mapVersion?: number;
+  /** how fast it's moving and turning, measured (the real robot: wheel odometry, docs/velocity.md); null before the first reading */
+  velocity?: Velocity | null;
+}
+
+/** The robot's measured motion. On the real robot it's /web/velocity, averaged over the last 0.4 s. */
+export interface Velocity {
+  /** false when it can't be measured right now (a fault, a reboot, a lost link); every speed is 0 then */
+  valid: boolean;
+  /** why it isn't valid, for people; null when valid */
+  reason: string | null;
+  /** forward speed, m/s; + forward, − reversing */
+  linear: number;
+  /** turn rate, rad/s; + counter-clockwise (turning left) */
+  angular: number;
+  /** wheel ground speeds, m/s; + rolling forward */
+  left: number;
+  right: number;
+  /** Date.now() when it was measured, so the UI can tell when readings stop arriving */
+  at: number;
 }
 
 /**

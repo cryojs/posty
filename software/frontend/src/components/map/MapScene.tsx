@@ -2,6 +2,7 @@ import { MapControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { MAP_COPY, currentMap, switchMap } from '../../data/maps';
 import { worldSize } from '../../lib/grid';
 import { moveInput } from '../../lib/heldKeys';
 import { LocateIcon, RedoIcon } from '../icons';
@@ -15,7 +16,7 @@ import { SceneContents, isLargeMap } from './SceneContents';
 import { COLORS, toScene } from './coords';
 
 /** where the camera starts relative to the robot (meters): behind-left and up */
-const FOLLOW_OFFSET = new THREE.Vector3(-7, 9, 8);
+export const FOLLOW_OFFSET = new THREE.Vector3(-7, 9, 8);
 
 /** Navigation camera, Google-Maps style: tilt (radians off straight down), zoom, and how far ahead to look. */
 const NAV_TILT = 1.0;
@@ -236,6 +237,35 @@ const LAYER_COPY: Record<keyof Layers, { label: string; hint: string }> = {
   lidar: { label: 'lidar', hint: 'what the robot’s lidar has mapped so far, plus its live sweep' },
 };
 
+/**
+ * Which map to drive on: the TMU floor plan (rooms) or Olive's lidar map. Picking one reopens
+ * the page with ?map=, so the robot client starts fresh on that map. Hidden on the pretend building.
+ */
+function MapSwitch() {
+  const current = currentMap();
+  if (current === 'placeholder') return null;
+  return (
+    <fieldset className="space-y-1 border-b border-dashed border-ink/25 pb-2">
+      <legend className="mb-1 font-mono text-[10px] font-bold uppercase tracking-widest text-ink-soft">map</legend>
+      {(Object.keys(MAP_COPY) as (keyof typeof MAP_COPY)[]).map((m) => (
+        <label key={m} className="flex cursor-pointer items-start gap-2 text-sm text-ink">
+          <input
+            type="radio"
+            name="map"
+            checked={current === m}
+            onChange={() => switchMap(m)}
+            className="mt-0.5 h-3.5 w-3.5 accent-mail-blue"
+          />
+          <span>
+            <span className="font-semibold">{MAP_COPY[m].label}</span>
+            <span className="block text-xs text-ink-soft">{MAP_COPY[m].hint}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 function Toolbar({ hasPlan }: { hasPlan: boolean }) {
   const layers = useRobot((s) => s.layers);
   const setLayer = useRobot((s) => s.setLayer);
@@ -256,6 +286,7 @@ function Toolbar({ hasPlan }: { hasPlan: boolean }) {
         </button>
         {layersOpen && (
           <div className="absolute left-0 top-full z-10 mt-1.5 w-56 space-y-1.5 rounded-[9px_12px_8px_11px] border-2 border-ink bg-card p-2.5 shadow-[3px_3px_0_var(--color-ink)]">
+            <MapSwitch />
             {keys.map((k) => (
               <label key={k} className="flex cursor-pointer items-start gap-2 text-sm text-ink">
                 <input type="checkbox" checked={layers[k]} onChange={(e) => setLayer(k, e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-mail-blue" />

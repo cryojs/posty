@@ -23,7 +23,7 @@ It reads the robot from the shared store (`src/robot/store.ts`), so the page has
 useEffect(() => useRobot.getState().attach('sim'), []); // or 'ros' for the real robot (?robot=ws://<pi>:9090)
 ```
 
-Four columns on wide screens, a 2 × 2 grid on phones.
+Four columns on wide screens, a 2 × 2 grid on phones. `layout="grid"` keeps it 2 × 2 everywhere, for a narrow side column (as on `/map`).
 
 ## Good to know
 

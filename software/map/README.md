@@ -13,7 +13,7 @@ George Vari Engineering and Computing Centre (ENG), 245 Church St, lower ground 
 | `check_map.py` | | Checks that every destination can be reached from `north_lobby` |
 | `render_plan.py` | | Renders `eng_lg_plan.png` (poster for slides / Devpost) and the web app's floor texture and packed grid |
 | `hotelbot_slam.pgm` + `.yaml` | web app | The robot's lidar map (Olivier's slam_toolbox run, 0.05 m per cell, robot map frame) |
-| `pack_slam_map.py` | | Packs it into `../frontend/src/data/slamMapGrid.ts` (the web app's default 3D map) |
+| `pack_slam_map.py` | | Packs it into `../frontend/src/data/slamMapGrid.ts` (the web app's lidar map: **layers ▾ → map** in the control room, or `?map=lidar`) |
 | `eng_lg_plan.png` | humans | Presentable floor plan: rooms tinted, walls dark, seating light, destinations labelled |
 
 ```bash
