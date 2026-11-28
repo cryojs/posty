@@ -48,6 +48,7 @@ src/data/floorplan.ts         placeholder two-floor building + elevator (VITE_MA
 src/lidar/LidarMap.ts         builds an occupancy map from LaserScans (log-odds), feeds the 3D lidar layers
 src/components/map/*          React Three Fiber scene (walls extruded from the grid)
 src/components/dashboard/*    status line, motors, deliver / drive tabs, camera + logbook, demo toys
+src/camera-feed/*             standalone live view of the Pi's webcam, for the combined page (see its README)
 tools/fake_rosbridge.py       a pretend robot on ws://localhost:9090 for working without the Pi
 ```
 
@@ -57,7 +58,7 @@ The data types follow ROS conventions: the map is a `nav_msgs/OccupancyGrid`, wi
 | --- | --- | --- |
 | `VITE_ROBOT_MODE` | `sim` | `ros` makes `/control` use the real robot over rosbridge |
 | `VITE_ROSBRIDGE_URL` | `ws://localhost:9090` | rosbridge websocket on the Pi |
-| `VITE_CAMERA_URL` | the robot's host, port 8080 | MJPEG stream for the camera tab. By default the control room uses `http://<rosbridge host>:8080/stream?topic=/image_raw`, where `robot.launch.py` serves the webcam |
+| `VITE_CAMERA_URL` | the robot's host, port 8080 | MJPEG stream for the camera tab and `src/camera-feed`. By default the control room uses `http://<rosbridge host>:8080/stream?topic=/image_raw`, where `robot.launch.py` serves the webcam |
 | `VITE_MAP` | `eng` | `placeholder` swaps in the pretend two-floor building (shows the elevator flow) |
 | `BASE_PATH` | `/` | build-time base path (CI sets it for GitHub Pages) |
 
