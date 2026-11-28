@@ -8,6 +8,10 @@ interface ImportMetaEnv {
   readonly VITE_CAMERA_URL?: string;
   /** "eng" (default): the real ENG lower ground floor. "placeholder": the pretend two-floor building. */
   readonly VITE_MAP?: 'eng' | 'placeholder';
+  /** Supabase project for team login, e.g. https://abcd1234.supabase.co */
+  readonly VITE_SUPABASE_URL?: string;
+  /** The project's public anon/publishable key (safe in the browser) */
+  readonly VITE_SUPABASE_ANON_KEY?: string;
 }
 
 interface ImportMeta {
