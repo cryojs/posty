@@ -99,7 +99,7 @@ sudo apt install ros-jazzy-slam-toolbox ros-jazzy-nav2-amcl ros-jazzy-nav2-map-s
 mkdir -p ~/ws/src && ln -s <repo>/software/slam/hotelbot_slam ~/ws/src/
 cd ~/ws && colcon build && source install/setup.bash
 ```
-Then edit `config/robot.yaml` (wheel diameter, track width) and start the lidar's
+Then edit `config/robot.yaml` (wheel diameter, track width, serial port) and start the lidar's
 ROS driver so it publishes `/scan` with `frame_id: laser`. The lidar model is not
 decided yet; RPLIDAR uses `rplidar_ros`, LD19/LD06 uses `ldlidar_stl_ros2`.
 
@@ -139,10 +139,14 @@ on `/amcl_pose`, and the transform `map → base_link` is available on `/tf`.
    `laser_max_range` in `localization.yaml`.
 3. **Where the lidar is mounted** → the `laser_x`, `laser_y`, `laser_yaw` launch arguments.
 4. **The ESP32 telemetry**: the odometry node reads the existing `log on` CSV
-   output. If the firmware switches to the planned signed Hall-count message,
+   output of [the drive firmware](../../hardware/firmware/drive-controller). Calibrate
+   its Hall inputs first, or it reports 0 RPM. If the firmware switches to the planned signed Hall-count message,
    only `odometry/esp32_telemetry.py` changes.
 5. Record one real mapping drive with `ros2 bag record /scan /tf /tf_static` and
    replay it with `evaluation/run_slam.py`. That is the best test we can do before the event.
+
+The full map of how this package connects to the firmware, the lidar and the
+web app, including what is still missing, is in [docs/system.md](../../docs/system.md).
 
 ## How well it works
 

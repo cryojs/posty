@@ -1,6 +1,6 @@
 # Physical robot settings. MEASURE THESE on the real robot; odometry is only as
 # good as these numbers. The defaults come from the hardware team's motor-mount
-# CAD (delivery-bot/models/motor-mount/parameters.json): 165 mm (6.5") wheels with
+# CAD (hardware/models/motor-mount/parameters.json): 165 mm (6.5") wheels with
 # centres 230 mm either side of the middle. Their README marks these as unconfirmed.
 #
 # wheel_diameter_m: roll the robot exactly 5 m in a straight line, count wheel
@@ -11,7 +11,7 @@
 
 wheel_odometry:
   ros__parameters:
-    serial_port: /dev/ttyUSB0      # the drive ESP32
+    serial_port: /dev/ttyUSB0      # the drive ESP32: ttyUSB0 for the DevKit V1, ttyACM0 for the ESP32-S3-Zero
     baud: 115200
     wheel_diameter_m: 0.165
     track_width_m: 0.46

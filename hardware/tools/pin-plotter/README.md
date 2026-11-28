@@ -9,10 +9,10 @@ The default inputs are **GPIO4 and GPIO5** on the ESP32-S3 and **GPIO34 and GPIO
 From the repository root, upload to the **monitor** board. These commands use the ESP32-S3 with 4 MB of flash, 2 MB of PSRAM, and native USB. For a classic ESP32 with a USB-to-UART bridge, replace `esp32s3_usb` with `esp32dev`. Use the monitor board’s actual port in both commands.
 
 ```sh
-pio run -d firmware/pin-monitor -e esp32s3_usb -t upload --upload-port /dev/ttyACM0
-python3 -m venv tools/pin-plotter/.venv
-tools/pin-plotter/.venv/bin/python -m pip install -r tools/pin-plotter/requirements.txt
-tools/pin-plotter/.venv/bin/python tools/pin-plotter/plot_pins.py /dev/ttyACM0
+pio run -d hardware/firmware/pin-monitor -e esp32s3_usb -t upload --upload-port /dev/ttyACM0
+python3 -m venv hardware/tools/pin-plotter/.venv
+hardware/tools/pin-plotter/.venv/bin/python -m pip install -r hardware/tools/pin-plotter/requirements.txt
+hardware/tools/pin-plotter/.venv/bin/python hardware/tools/pin-plotter/plot_pins.py /dev/ttyACM0
 ```
 
 Close other serial monitors using the monitor board’s port before starting the plotter. The Python app learns the selected GPIOs from the firmware. Use `--window 0.04` for a close view of PWM or `--window 2` to watch slow transitions.

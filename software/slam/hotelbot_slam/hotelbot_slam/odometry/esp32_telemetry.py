@@ -1,6 +1,6 @@
 """Read wheel speeds from the drive ESP32 over USB serial.
 
-The firmware (delivery-bot/firmware/drive-controller) prints one CSV line every
+The firmware (hardware/firmware/drive-controller) prints one CSV line every
 100 ms after it receives the command `log on`:
 
     ms,l_target_rpm,l_measured_rpm,l_pwm,r_target_rpm,r_measured_rpm,r_pwm
@@ -14,6 +14,11 @@ for it here that returns the same WheelSample. Nothing else needs to change.
 """
 
 from dataclasses import dataclass
+
+# The header the firmware prints after `log on`. test_hardware_contract.py checks
+# it against hardware/firmware/drive-controller/src/main.cpp.
+LOG_COLUMNS = ('ms', 'l_target_rpm', 'l_measured_rpm', 'l_pwm',
+               'r_target_rpm', 'r_measured_rpm', 'r_pwm')
 
 
 @dataclass(frozen=True)
