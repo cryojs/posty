@@ -10,17 +10,18 @@ import {
   WALLS,
   cloud,
   hills,
-  house,
+  needleTower,
   parcels,
   pigeon,
   plane,
   postBox,
   sun,
+  tower,
   tree,
 } from './cutouts';
 
-/* The home scene's set dressing, all flat paper cutouts standing on the
-   ground and turning to face the camera, like a pop-up book. */
+/* The home scene's set dressing: a paper downtown, all flat cutouts standing on
+   the ground and turning to face the camera, like a pop-up book. */
 
 /** a point on the ground at radius r, angle a (radians) */
 function polar(r: number, a: number): [number, number, number] {
@@ -194,7 +195,8 @@ function DriftingCloud({ c, seed }: { c: Cutout; seed: number }) {
 }
 
 interface Pieces {
-  houses: Cutout[];
+  towers: Cutout[];
+  needle: Cutout;
   trees: Cutout[];
   clouds: Cutout[];
   hills: Cutout[];
@@ -207,7 +209,8 @@ interface Pieces {
 
 function build(): Pieces {
   return {
-    houses: Array.from({ length: 12 }, (_, i) => house(i, WALLS[i % WALLS.length], ROOFS[(i * 3 + 1) % ROOFS.length], i + 1)),
+    towers: Array.from({ length: 15 }, (_, i) => tower(i, WALLS[i % WALLS.length], ROOFS[(i * 3 + 1) % ROOFS.length], i + 1)),
+    needle: needleTower(),
     trees: Array.from({ length: 6 }, (_, i) => tree(i, i + 1)),
     clouds: [cloud(0), cloud(1)],
     hills: [hills(1), hills(2), hills(3)],
@@ -224,13 +227,20 @@ export function PaperWorld() {
   const pieces = useMemo(build, []);
 
   const layout = useMemo(() => {
-    const houses = Array.from({ length: 18 }, (_, i) => {
-      const a = (i / 18) * Math.PI * 2 + rand(i) * 0.12;
-      const r = 15 + rand(i + 50) * 4;
-      // variant 1 is the tall townhouse: keep it narrower so it doesn't tower
-      const w = (2.2 + rand(i + 9) * 0.9) * ((i % 12) % 4 === 1 ? 0.65 : 1);
-      return { i, x: Math.cos(a) * r, z: Math.sin(a) * r, w };
-    });
+    // two rings of towers: mid-rises round the plaza, taller ones behind them
+    const towers = [
+      ...Array.from({ length: 18 }, (_, i) => {
+        const a = (i / 18) * Math.PI * 2 + rand(i) * 0.12;
+        const r = 14.5 + rand(i + 50) * 3;
+        return { i, x: Math.cos(a) * r, z: Math.sin(a) * r, w: 2.3 + rand(i + 9) * 0.9 };
+      }),
+      ...Array.from({ length: 16 }, (_, k) => {
+        const i = k + 18;
+        const a = ((k + 0.5) / 16) * Math.PI * 2 + rand(i) * 0.1;
+        const r = 21 + rand(i + 50) * 4;
+        return { i, x: Math.cos(a) * r, z: Math.sin(a) * r, w: 3.2 + rand(i + 9) * 1.4 };
+      }),
+    ];
     // trees in two belts, either side of the ring road, and never on a footpath
     const onPath = (ang: number) =>
       GROUND.spokes.some((sp) => Math.abs(Math.atan2(Math.sin(ang - sp), Math.cos(ang - sp))) < 0.16);
@@ -244,9 +254,9 @@ export function PaperWorld() {
     }
     const hills = Array.from({ length: 10 }, (_, i) => {
       const a = (i / 10) * Math.PI * 2;
-      return { i, x: Math.cos(a) * 25, z: Math.sin(a) * 25 };
+      return { i, x: Math.cos(a) * 32, z: Math.sin(a) * 32 };
     });
-    return { houses, trees, hills };
+    return { towers, trees, hills };
   }, []);
 
   return (
@@ -258,9 +268,12 @@ export function PaperWorld() {
       {/* sun, way up and back */}
       <Standee c={pieces.sun} width={3} position={[-11, 5.2, -17]} sway={0.05} shadow={false} />
 
-      {/* middle: the little town */}
-      {layout.houses.map((h) => (
-        <Standee key={`house${h.i}`} c={pieces.houses[h.i % pieces.houses.length]} width={h.w} position={[h.x, 0, h.z]} seed={h.i} sway={0.01} />
+      {/* the needle on the skyline, behind the towers */}
+      <Standee c={pieces.needle} width={3.4} position={[8, 0, -29]} sway={0.004} shadow={false} />
+
+      {/* middle: downtown */}
+      {layout.towers.map((h) => (
+        <Standee key={`tower${h.i}`} c={pieces.towers[h.i % pieces.towers.length]} width={h.w} position={[h.x, 0, h.z]} seed={h.i} sway={0.006} />
       ))}
       {layout.trees.map((t) => (
         <Standee key={`tree${t.i}`} c={pieces.trees[t.i % pieces.trees.length]} width={t.w} position={[t.x, 0, t.z]} seed={t.i + 3} />
