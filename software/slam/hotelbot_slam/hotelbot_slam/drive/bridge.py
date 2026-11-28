@@ -31,7 +31,7 @@ SPEED_MARGIN = 0.98      # stay just inside the firmware's speed_limit check
 class DriveLimits:
     max_linear_mps: float = 0.5
     max_angular_radps: float = 1.5
-    teleop_max_linear_mps: float = 0.35   # remote control is not collision-checked by Nav2
+    teleop_max_linear_mps: float = 0.35   # lower until the teleop collision check is tested on the robot
     teleop_max_angular_radps: float = 1.2
     command_timeout_s: float = 0.5
 
