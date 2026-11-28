@@ -1,7 +1,7 @@
 import { inflate, pathLength } from '../lib/grid';
 import { planOnGrid } from '../lib/plan';
 import type { RobotClient } from './RobotClient';
-import { type Alignment, IDENTITY, mapToPlan, parseAlignment, poseToMap, poseToPlan } from './ros/alignment';
+import { type Alignment, IDENTITY, mapToPlan, parseAlignment, planToMap, poseToMap, poseToPlan } from './ros/alignment';
 import { describeCollision } from './ros/collision';
 import { GOAL_STATUS, Rosbridge, type SocketFactory } from './ros/Rosbridge';
 import type { ScreenContext } from './context';
@@ -28,6 +28,9 @@ import type {
  *   /web/pose        std_msgs/String (JSON)    robot pose on the map        -> snapshot.pose
  *   /web/scan        std_msgs/String (JSON)    lidar, placed on the map     -> onScan
  *   /web/alignment   std_msgs/String (JSON)    floor plan -> map transform
+ *   /map             nav_msgs/OccupancyGrid    the robot's own SLAM map     -> getFloorPlan().grid
+ *   /web/landmarks   std_msgs/String (JSON)    saved spots on that map      -> getFloorPlan().destinations
+ *   /web/landmark_edit  std_msgs/String (JSON)  addLandmark / removeLandmark
  *   /drive/state     std_msgs/String (JSON)    the drive ESP32's state      -> snapshot.motors
  *   /web/voice       std_msgs/String (JSON)    VoiceOS commands (software/voice) -> onVoice
  *   /web/voiceos     std_msgs/String (JSON)    software/voice is running in VoiceOS -> onVoiceOs
@@ -42,9 +45,13 @@ import type {
  *   /drive/arm, /drive/stop  std_srvs/Trigger  enable / disable the motors
  *   /initialpose     geometry_msgs/PoseWithCovarianceStamped   "the robot is here"
  *
- * The UI works in floor-plan coordinates, so poses and goals go through the
- * alignment from align_maps. Route previews are planned locally on the floor
- * plan; the route Nav2 actually drives arrives on /plan.
+ * Once the robot sends its SLAM map (/map, from slam_toolbox while mapping or
+ * map_server on a saved map), the control room draws that map instead of the
+ * floor-plan drawing and works in the robot's map coordinates; the named rooms
+ * come along only when align_maps has placed the floor plan on it. Before
+ * then the UI works in floor-plan coordinates through the alignment. Route
+ * previews are planned locally on whichever map is shown; the route Nav2
+ * actually drives arrives on /plan.
  */
 
 const NAV_ACTION = '/navigate_to_pose';
@@ -54,6 +61,16 @@ const TRIGGER = 'std_srvs/srv/Trigger';
 const STRING = 'std_msgs/msg/String';
 const COLLISION_STATE = 'nav2_msgs/msg/CollisionMonitorState';
 const POSE_STALE_MS = 1500;
+/** destination ids for landmarks start with this, so the UI can tell them from rooms */
+export const LANDMARK_PREFIX = 'landmark:';
+
+interface Landmark {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  theta: number;
+}
 
 type Json = Record<string, unknown>;
 
@@ -87,6 +104,23 @@ export interface RosbridgeOptions {
   socketFactory?: SocketFactory;
 }
 
+/** slam_toolbox publishes occupancy as 0..100 probabilities; the planner and the walls want 0 / 100 / -1. */
+export function gridFromRos(m: Json): OccupancyGrid | null {
+  const info = (m.info ?? {}) as Json;
+  const width = num(info.width);
+  const height = num(info.height);
+  const resolution = num(info.resolution);
+  const data = m.data;
+  if (!width || !height || !(resolution > 0) || !Array.isArray(data) || data.length !== width * height) return null;
+  const origin = ((info.origin as Json)?.position ?? {}) as Json;
+  const cells = new Int8Array(width * height);
+  for (let i = 0; i < cells.length; i++) {
+    const v = num(data[i], -1);
+    cells[i] = v < 0 ? -1 : v >= 65 ? 100 : 0;
+  }
+  return { width, height, resolution, origin: { x: num(origin.x), y: num(origin.y) }, data: cells };
+}
+
 export class RosbridgeRobotClient implements RobotClient {
   readonly label = 'Live robot';
   readonly isSimulated = false;
@@ -94,6 +128,14 @@ export class RosbridgeRobotClient implements RobotClient {
   private plan: FloorPlan;
   private cost: OccupancyGrid;
   private alignment: Alignment = IDENTITY;
+  /** the robot's SLAM map, once it has sent one; the UI then works in map coordinates */
+  private robotMap: OccupancyGrid | null = null;
+  private mapPlan: FloorPlan | null = null;
+  private mapVersion = 0;
+  private landmarks: Landmark[] = [];
+  /** the latest pose in the robot's map frame, where new landmarks go */
+  private mapPose: Pose2D | null = null;
+  private robotRadius: number;
   private state: RobotSnapshot;
   private listeners = new Set<(s: RobotSnapshot) => void>();
   private logListeners = new Set<(e: LogEntry) => void>();
@@ -116,6 +158,7 @@ export class RosbridgeRobotClient implements RobotClient {
     opts: RosbridgeOptions = {},
   ) {
     this.ros = new Rosbridge(url, opts.socketFactory);
+    this.robotRadius = opts.robotRadius ?? 0.25;
     // one floor for now: the floor the robot's map belongs to
     this.plan = building.floors[0];
     this.cost = inflate(this.plan.grid, Math.round((opts.robotRadius ?? 0.25) / this.plan.grid.resolution));
@@ -149,6 +192,8 @@ export class RosbridgeRobotClient implements RobotClient {
         else this.log('error', 'lost the connection to the robot, retrying…', 'system');
       }),
       this.ros.subscribe('/web/alignment', STRING, (m) => this.onAlignment(m)),
+      this.ros.subscribe('/map', 'nav_msgs/msg/OccupancyGrid', (m) => this.onMap(m), 3000),
+      this.ros.subscribe('/web/landmarks', STRING, (m) => this.onLandmarks(m)),
       this.ros.subscribe('/web/pose', STRING, (m) => this.onPose(m)),
       this.ros.subscribe('/web/scan', STRING, (m) => this.onScanMsg(m)),
       this.ros.subscribe('/drive/state', STRING, (m) => this.onMotors(m)),
@@ -174,11 +219,16 @@ export class RosbridgeRobotClient implements RobotClient {
   }
 
   getFloorPlan(): FloorPlan {
-    return this.plan;
+    return this.mapPlan ?? this.plan;
   }
 
   getBuilding(): Building {
-    return { ...this.building, floors: [this.plan] };
+    return { ...this.building, floors: [this.getFloorPlan()] };
+  }
+
+  /** UI coordinates <-> the robot's map: identity once we draw the robot's own map. */
+  private frame(): Alignment {
+    return this.robotMap ? IDENTITY : this.alignment;
   }
 
   getSnapshot(): RobotSnapshot {
@@ -231,13 +281,54 @@ export class RosbridgeRobotClient implements RobotClient {
     if (!a) return;
     this.alignment = a;
     if (!a.aligned) this.log('info', "the robot's map is used as the floor plan (no alignment loaded)", 'system');
+    this.rebuildMap();
+  }
+
+  private onMap(m: Json) {
+    const grid = gridFromRos(m);
+    if (!grid) return;
+    if (!this.robotMap) {
+      const size = `${(grid.width * grid.resolution).toFixed(0)} × ${(grid.height * grid.resolution).toFixed(0)} m`;
+      this.log('info', `showing the robot's own map (${size})`, 'system');
+    }
+    this.robotMap = grid;
+    this.cost = inflate(grid, Math.round(this.robotRadius / grid.resolution));
+    this.rebuildMap();
+  }
+
+  private onLandmarks(m: Json) {
+    const v = parse<{ landmarks?: unknown }>(m);
+    if (!v || !Array.isArray(v.landmarks)) return;
+    this.landmarks = (v.landmarks as Json[])
+      .filter((l) => typeof l.id === 'string' && typeof l.name === 'string' && Number.isFinite(l.x) && Number.isFinite(l.y))
+      .map((l) => ({ id: String(l.id), name: String(l.name), x: num(l.x), y: num(l.y), theta: num(l.theta) }));
+    this.rebuildMap();
+  }
+
+  /** What the UI draws once the robot has sent its own map: that map, its landmarks, and the rooms if aligned. */
+  private rebuildMap() {
+    if (!this.robotMap) return;
+    const floor = this.plan.floor;
+    const marks = this.landmarks.map((l) => ({ id: LANDMARK_PREFIX + l.id, name: l.name, position: { x: l.x, y: l.y }, floor }));
+    const rooms = this.alignment.aligned
+      ? this.plan.destinations.map((d) => ({ ...d, position: planToMap(this.alignment, d.position) }))
+      : [];
+    const home = this.landmarks.find((l) => /^(home|dock|base)$/i.test(l.name.trim()));
+    const dock = home
+      ? { x: home.x, y: home.y, theta: home.theta }
+      : this.alignment.aligned
+        ? poseToMap(this.alignment, this.plan.dock)
+        : { x: 0, y: 0, theta: 0 }; // where mapping started
+    this.mapPlan = { name: "the robot's map", floor, grid: this.robotMap, destinations: [...marks, ...rooms], dock };
+    this.set({ mapVersion: ++this.mapVersion });
   }
 
   private onPose(m: Json) {
     const p = parse<{ x: number; y: number; theta: number }>(m);
     if (!p) return;
     this.poseAt = Date.now();
-    const pose = poseToPlan(this.alignment, p);
+    this.mapPose = { x: p.x, y: p.y, theta: p.theta };
+    const pose = poseToPlan(this.frame(), p);
     const patch: Partial<RobotSnapshot> = { pose };
     if (this.goalId && this.state.path.length > 1) patch.path = [{ x: pose.x, y: pose.y }, ...this.state.path.slice(1)];
     this.set(patch);
@@ -247,12 +338,12 @@ export class RosbridgeRobotClient implements RobotClient {
     const s = parse<{ x: number; y: number; theta: number; angle_min: number; angle_increment: number; range_max: number; ranges: (number | null)[] }>(m);
     if (!s || !this.scanListeners.size) return;
     const scan: LaserScan = {
-      pose: poseToPlan(this.alignment, s),
+      pose: poseToPlan(this.frame(), s),
       height: 0.25,
       angleMin: s.angle_min,
       angleIncrement: s.angle_increment,
       rangeMax: s.range_max,
-      ranges: Float32Array.from(s.ranges, (r) => (r == null ? Infinity : r / this.alignment.scale)),
+      ranges: Float32Array.from(s.ranges, (r) => (r == null ? Infinity : r / this.frame().scale)),
       stamp: Date.now(),
     };
     for (const l of this.scanListeners) l(scan);
@@ -280,7 +371,7 @@ export class RosbridgeRobotClient implements RobotClient {
   private onPlan(m: Json) {
     if (!this.goalId) return;
     const poses = Array.isArray(m.poses) ? (m.poses as Json[]) : [];
-    const path = poses.map((p) => mapToPlan(this.alignment, ((p.pose as Json)?.position ?? {}) as Point2D));
+    const path = poses.map((p) => mapToPlan(this.frame(), ((p.pose as Json)?.position ?? {}) as Point2D));
     if (path.length > 1) this.set({ path });
   }
 
@@ -332,7 +423,7 @@ export class RosbridgeRobotClient implements RobotClient {
   }
 
   planPath(goal: Point2D): Point2D[] | null {
-    return planOnGrid(this.plan.grid, this.cost, this.state.pose, goal);
+    return planOnGrid(this.getFloorPlan().grid, this.cost, this.state.pose, goal);
   }
 
   /** Why a goal or remote control would go nowhere right now, or null. */
@@ -353,7 +444,7 @@ export class RosbridgeRobotClient implements RobotClient {
     if (this.goalId) this.ros.cancelActionGoal(NAV_ACTION, this.goalId);
     // arrive facing the way it was heading, so it doesn't spin on the spot at the end
     const heading = Math.atan2(goal.position.y - this.state.pose.y, goal.position.x - this.state.pose.x);
-    const target = poseToMap(this.alignment, { ...goal.position, theta: heading });
+    const target = poseToMap(this.frame(), { ...goal.position, theta: heading });
     const preview = this.planPath(goal.position) ?? [this.here(), goal.position];
     const id = this.ros.sendActionGoal(NAV_ACTION, NAV_TYPE, {
       pose: {
@@ -404,7 +495,7 @@ export class RosbridgeRobotClient implements RobotClient {
   }
 
   returnHome(): Promise<boolean> {
-    const home = this.plan.dock;
+    const home = this.getFloorPlan().dock;
     return this.sendGoal({ position: { x: home.x, y: home.y }, label: 'home' });
   }
 
@@ -440,8 +531,26 @@ export class RosbridgeRobotClient implements RobotClient {
     this.ros.callService('/drive/stop', TRIGGER).catch(() => {});
   }
 
+  addLandmark(name: string): string | null {
+    const label = name.trim().slice(0, 40);
+    if (!/[a-z0-9]/i.test(label)) return 'give the spot a name first';
+    if (!this.state.connected) return 'not connected to the robot';
+    if (!this.mapPose || Date.now() - this.poseAt > POSE_STALE_MS) return "the robot doesn't know where it is on its map yet";
+    const sent = this.ros.publish('/web/landmark_edit', STRING, {
+      data: JSON.stringify({ op: 'add', name: label, x: this.mapPose.x, y: this.mapPose.y, theta: this.mapPose.theta }),
+    });
+    if (!sent) return 'not connected to the robot';
+    this.log('success', `saved “${label}” on the map`, 'system', this.here());
+    return null;
+  }
+
+  removeLandmark(id: string): void {
+    const key = id.startsWith(LANDMARK_PREFIX) ? id.slice(LANDMARK_PREFIX.length) : id;
+    this.ros.publish('/web/landmark_edit', STRING, { data: JSON.stringify({ op: 'remove', id: key }) });
+  }
+
   setPose(pose: Pose2D): void {
-    const p = poseToMap(this.alignment, pose);
+    const p = poseToMap(this.frame(), pose);
     const covariance = new Array(36).fill(0);
     covariance[0] = covariance[7] = 0.25;
     covariance[35] = 0.07;
