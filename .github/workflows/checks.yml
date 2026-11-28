@@ -44,6 +44,9 @@ jobs:
       - name: voice tests
         working-directory: software/voice
         run: python -m unittest -v
+      - name: camera stream tests
+        working-directory: software/camera
+        run: python -m unittest -v
       - name: every destination is reachable on the map
         working-directory: software/map
         run: python check_map.py 0.20
