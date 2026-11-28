@@ -12,7 +12,10 @@ Nav2's Collision Monitor. Reverse straight back from the dock to see it. Anythin
 publishes on another topic (e.g. /web/voice from software/voice) reaches every client subscribed
 to it, like a real ROS topic. It also serves a test-card
 webcam stream where web_video_server would (http://localhost:8080/stream), so
-the camera tab can be checked too (needs Pillow; skipped without it).
+the camera tab can be checked too (needs Pillow; skipped without it). It sends
+software/map/eng_lg.pgm as its SLAM map on /map, and keeps landmarks saved from
+the control room (/web/landmark_edit -> /web/landmarks) in memory, the same way
+web_bridge does on the robot.
 
     pip install websockets pillow
     python3 tools/fake_rosbridge.py            # ws://localhost:9090, camera on :8080
@@ -28,6 +31,7 @@ import math
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import websockets
 
@@ -40,6 +44,47 @@ SLOW_REACH = 1.0    # roughly where FootprintApproach starts slowing at teleop s
 TRACK_WIDTH = 0.46  # robot.yaml track_width_m, for the wheel speeds on /web/velocity
 # nav2_msgs/CollisionMonitorState action_type
 NONE, STOP, APPROACH = 0, 1, 3
+
+REPO = Path(__file__).resolve().parents[3]
+MAP_PGM = REPO / 'software' / 'map' / 'eng_lg.pgm'
+MAP_RESOLUTION = 0.121  # eng_lg.yaml
+
+
+def load_landmarks_module():
+    path = REPO / 'software' / 'slam' / 'hotelbot_slam' / 'hotelbot_slam' / 'web' / 'landmarks.py'
+    spec = importlib.util.spec_from_file_location('fake_landmarks', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+LANDMARKS = load_landmarks_module().Landmarks('')  # in memory: gone when the fake robot stops
+
+
+def occupancy_grid():
+    """eng_lg.pgm as a nav_msgs/OccupancyGrid, the way map_server would publish it."""
+    raw = MAP_PGM.read_bytes()
+    fields, offset = [], 0
+    while len(fields) < 4:  # P5, width, height, maxval
+        while raw[offset:offset + 1].isspace():
+            offset += 1
+        end = offset
+        while not raw[end:end + 1].isspace():
+            end += 1
+        fields.append(raw[offset:end])
+        offset = end
+    width, height = int(fields[1]), int(fields[2])
+    pixels = raw[offset + 1:offset + 1 + width * height]
+    value = {0: 100, 254: 0}
+    rows = [pixels[r * width:(r + 1) * width] for r in range(height)][::-1]  # ROS row 0 is the bottom
+    data = [value.get(px, -1) for row in rows for px in row]
+    return {'header': {'frame_id': 'map'},
+            'info': {'width': width, 'height': height, 'resolution': MAP_RESOLUTION,
+                     'origin': {'position': {'x': 0.0, 'y': 0.0, 'z': 0.0}}},
+            'data': data}
+
+
+MAP = None
 
 CLIENTS = {}  # websocket -> the topics it subscribes to, so one client's publish reaches the others
 
@@ -178,6 +223,12 @@ async def serve(ws, robot):
                     await publish('/web/alignment', string({'scale': 1, 'theta_rad': 0, 'tx_m': 0, 'ty_m': 0, 'aligned': False}))
                 if m['topic'] == '/drive/state':
                     await publish('/drive/state', string(robot.drive_state()))
+                if m['topic'] == '/map':
+                    global MAP
+                    MAP = MAP or occupancy_grid()
+                    await publish('/map', MAP)
+                if m['topic'] == '/web/landmarks':
+                    await publish('/web/landmarks', string(json.loads(LANDMARKS.json())))
             elif op == 'unsubscribe':
                 subs.discard(m['topic'])
             elif op == 'publish' and m['topic'] == '/cmd_vel_teleop':
@@ -187,6 +238,12 @@ async def serve(ws, robot):
                 p = m['msg']['pose']['pose']
                 robot.x, robot.y = p['position']['x'], p['position']['y']
                 robot.theta = 2 * math.atan2(p['orientation']['z'], p['orientation']['w'])
+            elif op == 'publish' and m['topic'] == '/web/landmark_edit':
+                try:
+                    print('landmarks:', LANDMARKS.edit(m['msg']['data']), flush=True)
+                    await relay('/web/landmarks', string(json.loads(LANDMARKS.json())))
+                except ValueError as e:
+                    print('landmark edit refused:', e, flush=True)
             elif op == 'publish':
                 await relay(m['topic'], m['msg'])
             elif op == 'call_service':

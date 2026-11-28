@@ -72,21 +72,22 @@ VoiceOS:
   map…". It answers from what's already received (the 500 ms budget), and if
   anything goes wrong VoiceOS carries on without it.
 
-## Result cards and "VoiceOS connected"
+## Result cards and the VoiceOS dot
 
 Each tool's result carries a small card for the VoiceOS notch under
 `_voiceos_glance` (VoiceOS draws it and hides it from its agent): the trip's
 distance and time, where Posty is, the list of places (`glance.py`). While VoiceOS
 runs `posty_voice.py`, it says so on `/web/voiceos` every 3 s, and the control
-room's voice tab shows **VoiceOS connected**.
+room's voice tab shows a green **VoiceOS** dot.
 
 ## Talk to Posty in the control room
 
-The voice tab also has Posty's own talk box, on the simulator and the live robot:
+The voice tab is a conversation with Posty, on the simulator and the live robot:
 click the mic or **hold V** (the browser's speech recognition: Chrome, Edge or
-Safari), type a sentence, or click an example. It runs the same tools as VoiceOS
-from the browser (`software/frontend/src/robot/voice.ts`), including "go there", and
-reads the reply out loud (untick **voice** to stop that).
+Safari), or type. It runs the same tools as VoiceOS from the browser
+(`software/frontend/src/robot/voice.ts`), including "go there", and reads the reply
+out loud (the speaker icon turns that off). Commands said to VoiceOS show in the
+same thread.
 
 Only the Python standard library is used, so there's nothing to install.
 
