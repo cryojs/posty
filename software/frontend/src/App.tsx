@@ -5,6 +5,7 @@ import { CityPreview } from './pages/CityPreview';
 import { ControlRoom } from './pages/ControlRoom';
 import { GlobePreview } from './pages/GlobePreview';
 import { Home } from './pages/Home';
+import { HomeClassic } from './pages/HomeClassic';
 import { HowItWorks } from './pages/HowItWorks';
 import { Login } from './pages/Login';
 import { MapView } from './map-view/MapView';
@@ -14,6 +15,7 @@ export function App() {
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/classic" element={<HomeClassic />} />
         <Route path="/how" element={<HowItWorks />} />
         <Route path="/build" element={<Build />} />
         <Route path="/globe" element={<GlobePreview />} />

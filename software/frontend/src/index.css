@@ -4,6 +4,8 @@
   --font-sans: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
   --font-hand: 'Caveat', 'Comic Sans MS', cursive;
   --font-mono: 'Courier Prime', 'Courier New', ui-monospace, monospace;
+  /* chunky, rounded papercraft lettering (home page) */
+  --font-paper: 'Fredoka', 'Bricolage Grotesque', ui-rounded, system-ui, sans-serif;
 
   --color-paper: #f3ecdf;
   --color-paper-2: #ebe1cf;
@@ -343,6 +345,76 @@ body,
 }
 @media (prefers-reduced-motion: reduce) {
   .animate-\[parcel-bob_1\.1s_ease-in-out_infinite\] {
+    animation: none;
+  }
+}
+
+/* ---------- papercraft lettering and buttons (home page) ----------
+   Chunky rounded letters cut out of coloured paper, each with a white paper
+   border and a soft shadow, like stickers on the model city. */
+.paper-letters {
+  font-family: var(--font-paper);
+  font-weight: 700;
+  -webkit-text-stroke: 0.2em #fffdf7;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 0.06em 0 rgba(31, 42, 68, 0.35)) drop-shadow(0 0.16em 0.22em rgba(0, 0, 0, 0.3));
+}
+.paper-letters > span {
+  display: inline-block;
+}
+.paper-btn {
+  font-family: var(--font-paper);
+  font-weight: 700;
+  background: #fffdf7;
+  color: var(--color-ink);
+  border-radius: 14px 18px 13px 17px;
+  box-shadow:
+    inset 0 -3px 0 rgba(31, 42, 68, 0.12),
+    0 4px 0 rgba(31, 42, 68, 0.35),
+    0 9px 16px rgba(0, 0, 0, 0.25);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.paper-btn:hover,
+.paper-btn:focus-visible {
+  transform: translateY(-2px) rotate(-1deg);
+}
+.paper-btn:active {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 -2px 0 rgba(31, 42, 68, 0.12),
+    0 1px 0 rgba(31, 42, 68, 0.35),
+    0 3px 6px rgba(0, 0, 0, 0.2);
+}
+/* the big red one: red paper with a white paper border */
+.paper-btn-red {
+  background: var(--color-mail-red);
+  color: #fffdf7;
+  box-shadow:
+    0 0 0 5px #fffdf7,
+    inset 0 -4px 0 rgba(0, 0, 0, 0.15),
+    0 9px 0 rgba(31, 42, 68, 0.35),
+    0 16px 24px rgba(0, 0, 0, 0.3);
+}
+.paper-btn-red:active {
+  box-shadow:
+    0 0 0 5px #fffdf7,
+    inset 0 -2px 0 rgba(0, 0, 0, 0.15),
+    0 3px 0 rgba(31, 42, 68, 0.35),
+    0 6px 10px rgba(0, 0, 0, 0.25);
+}
+@keyframes paper-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.paper-in {
+  animation: paper-in 0.7s ease-out 0.3s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .paper-in {
     animation: none;
   }
 }
