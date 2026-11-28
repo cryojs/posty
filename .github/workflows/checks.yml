@@ -1,0 +1,105 @@
+# Runs every test in the repo on each pull request and on every push to main.
+# A red ✗ on a PR means something below failed: open the run to see which step.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to the same branch cancels the run that's still going.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: web app (tests + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: software/frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: software/frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  voice-and-map:
+    name: voice + map
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      # websockets + pillow run the fake robot for the voice end-to-end test
+      - run: pip install websockets pillow numpy
+      - name: voice tests
+        working-directory: software/voice
+        run: python -m unittest -v
+      - name: every destination is reachable on the map
+        working-directory: software/map
+        run: python check_map.py 0.20
+
+  ros:
+    name: ROS package + SLAM evaluation
+    runs-on: ubuntu-latest
+    container: ros:jazzy
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      # g++ + libcjson-dev let the drive tests also run against the firmware's own protocol code
+      - name: install test tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            python3-pytest python3-numpy python3-yaml python3-serial python3-scipy \
+            python3-colcon-common-extensions g++ pkg-config libcjson-dev \
+            ros-jazzy-slam-toolbox
+      - name: build hotelbot_slam
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --packages-select hotelbot_slam --base-paths software/slam/hotelbot_slam
+      - name: package tests
+        working-directory: software/slam/hotelbot_slam
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source "$GITHUB_WORKSPACE/install/setup.bash"
+          python3 -m pytest test -v -rs
+      - name: evaluation harness tests
+        working-directory: software/slam/evaluation
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source "$GITHUB_WORKSPACE/install/setup.bash"
+          python3 -m pytest tests -q -rs
+
+  firmware:
+    name: drive firmware (host tests + ESP32 build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hardware
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y libcjson-dev
+      - name: protocol tests on the PC
+        run: bash firmware/pi-drive-controller/test/host/run.sh
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('hardware/firmware/pi-drive-controller/platformio.ini') }}
+      - run: pip install platformio
+      - name: build for the robot's ESP32 DevKit
+        run: pio run -d firmware/pi-drive-controller -e esp32dev
