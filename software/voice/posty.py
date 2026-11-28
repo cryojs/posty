@@ -226,9 +226,17 @@ class Posty:
 
     def go_home(self):
         self._try_link()
-        if self.places.find('home').startswith(LANDMARK):  # a landmark called home is the dock
+        if HOME in self.places.points:
+            if self.places.find('home').startswith(LANDMARK):  # a landmark called home is the dock
+                return self.deliver_to('home', label='home')
+            return self.deliver_to(HOME, label='home (the north lobby)')
+        # the robot's own map with no rooms on it: home is a landmark called home, else where mapping started
+        try:
             return self.deliver_to('home', label='home')
-        return self.deliver_to(HOME, label='home (the north lobby)')
+        except ValueError:
+            self._check_motors()
+            gx, gy = self._alignment().to_plan(0.0, 0.0)
+            return self._trip_result('home (where mapping started)', self._drive(gx, gy, 'home'))
 
     def whats_on_screen(self):
         screen = self.screen()
