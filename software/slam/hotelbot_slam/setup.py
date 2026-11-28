@@ -19,5 +19,6 @@ setup(
         'save_floor_map = hotelbot_slam.mapping.save_floor_map:main',
         'switch_floor = hotelbot_slam.localization.floor_switcher:main',
         'align_maps = hotelbot_slam.alignment.align_maps:main',
+        'web_bridge = hotelbot_slam.web.web_bridge:main',
     ]},
 )
