@@ -1,16 +1,19 @@
 import { Line } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { type RefObject, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Line2 } from 'three-stdlib';
 import { BRAND } from '../../brand';
 import { COLORS } from '../map/coords';
 import { clamp01, easeInOut, easeOutBack, now, prefersReducedMotion, smooth } from './motion';
-import { GlobeLights, OrigamiGlobe, PEEK, SPACE, latLonToVec, placeGlobeCamera } from './OrigamiGlobe';
+import { latLonToVector } from '../globe/earth';
+import { PaperEarth, SPACE_BACKGROUND } from '../globe/PaperEarth';
+import { FLY_FOV, PEEK, peekFraming, placeGlobeCamera } from './globeCamera';
 import { type Station, STATIONS, closestStation } from './stations';
 
 /**
- * The home page's globe. It idles, peeking up from the bottom, until `ordering` turns on.
+ * The home page's globe (Harry's PaperEarth). It idles, peeking up from the bottom like
+ * PaperEarthScene's `peek` layout, until `ordering` turns on.
  * Then it turns to face the user while zooming in, swings to the closest station and
  * dives at it until the screen is plain paper, and calls `onLanded`. The control room
  * picks up from that paper frame (see PlanLanding).
@@ -27,9 +30,16 @@ interface Timeline {
   dir: THREE.Vector3;
   distance: number;
   lift: number;
+  fov: number;
+  roll: number;
   from: THREE.Vector3;
   fromDistance: number;
   fromLift: number;
+  fromFov: number;
+  fromRoll: number;
+  /** canvas size, for the landing page framing */
+  width: number;
+  height: number;
   user: { lat: number; lon: number; found: boolean } | null;
   station: Station;
   km: number;
@@ -42,21 +52,33 @@ interface Timeline {
   skip: boolean;
 }
 
-const IDLE_SPIN = 0.12; // rad/s, a slow turn while nobody's ordering
 const NEAR_KM = 1;
+/** where the camera ends up while flying: close enough to fill the screen */
+const FLY_DISTANCE = 2.3;
+/** pins and the route stand on the paper, which is folded up to ~4% above radius 1 */
+const SURFACE = 1.04;
+/** stop the dive just above the paper folds and clouds */
+const DIVE_ALT = 0.1;
 const Y = new THREE.Vector3(0, 1, 0);
 
 function newTimeline(): Timeline {
-  const dir = latLonToVec(PEEK.lat, PEEK.lon);
+  const dir = latLonToVector(PEEK.lat, PEEK.lon);
+  const f = peekFraming(1280, 800);
   return {
     phase: 'idle',
     at: now(),
     dir,
     distance: PEEK.distance,
-    lift: PEEK.lift,
+    lift: f.lift,
+    fov: f.fov,
+    roll: PEEK.roll,
     from: dir.clone(),
     fromDistance: PEEK.distance,
-    fromLift: PEEK.lift,
+    fromLift: f.lift,
+    fromFov: f.fov,
+    fromRoll: PEEK.roll,
+    width: 1280,
+    height: 800,
     user: null,
     station: STATIONS[0],
     km: 0,
@@ -69,8 +91,8 @@ function newTimeline(): Timeline {
   };
 }
 
-const userDir = (T: Timeline) => latLonToVec(T.user!.lat, T.user!.lon);
-const stationDir = (T: Timeline) => latLonToVec(T.station.lat, T.station.lon);
+const userDir = (T: Timeline) => latLonToVector(T.user!.lat, T.user!.lon);
+const stationDir = (T: Timeline) => latLonToVector(T.station.lat, T.station.lon);
 const isNear = (T: Timeline) => !T.user?.found || T.km < NEAR_KM;
 
 /** Turn a unit vector part of the way toward another along the globe's surface. */
@@ -88,6 +110,15 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
     T.from.copy(T.dir);
     T.fromDistance = T.distance;
     T.fromLift = T.lift;
+    T.fromFov = T.fov;
+    T.fromRoll = T.roll;
+  };
+  /** ease from where the phase started toward the flying view */
+  const toFly = (e: number) => {
+    T.lift = T.fromLift * (1 - e);
+    T.roll = T.fromRoll * (1 - e);
+    T.fov = T.fromFov + (FLY_FOV - T.fromFov) * e;
+    T.distance = T.fromDistance + (FLY_DISTANCE - T.fromDistance) * e;
   };
 
   if (ordering && T.skip && T.phase !== 'landed') {
@@ -98,16 +129,19 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
   }
 
   switch (T.phase) {
-    case 'idle':
-      T.dir.applyAxisAngle(Y, IDLE_SPIN * dt);
+    case 'idle': {
+      // the landing page: turning slowly west to east, framed like PaperEarthScene's peek
+      T.dir.applyAxisAngle(Y, -PEEK.spin * dt);
+      const f = peekFraming(T.width, T.height);
+      T.lift = f.lift;
+      T.fov = f.fov;
       if (ordering) go(T.user ? 'toUser' : 'rise');
       break;
+    }
     case 'rise': {
       // start coming up and in while the browser looks for the user
-      const e = easeInOut(clamp01(age / 1.2));
-      T.dir.applyAxisAngle(Y, IDLE_SPIN * dt);
-      T.lift = T.fromLift * (1 - e * 0.6);
-      T.distance = T.fromDistance + (2.85 - T.fromDistance) * e;
+      T.dir.applyAxisAngle(Y, -PEEK.spin * dt);
+      toFly(0.4 * easeInOut(clamp01(age / 1.2)));
       if (T.user) go('toUser');
       break;
     }
@@ -116,8 +150,7 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
       const p = clamp01(age / 2);
       const e = easeInOut(p);
       slerpDir(T.dir, T.from, userDir(T), e);
-      T.lift = T.fromLift * (1 - e);
-      T.distance = T.fromDistance + (2.3 - T.fromDistance) * e;
+      toFly(e);
       if (p >= 1) {
         T.userAt = t;
         go('toStation');
@@ -145,7 +178,7 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
       // straight down onto the station; the sky turns to paper on the way
       const p = clamp01(age / 1.7);
       T.dir.copy(stationDir(T));
-      T.distance = 1 + (T.fromDistance - 1) * (0.03 / (T.fromDistance - 1)) ** smooth(0, 1, p);
+      T.distance = 1 + (T.fromDistance - 1) * (DIVE_ALT / (T.fromDistance - 1)) ** smooth(0, 1, p);
       T.paper = smooth(0.35, 0.85, p);
       T.globe = 1 - smooth(0.75, 1, p);
       if (p >= 1) go('landed');
@@ -158,8 +191,35 @@ function step(T: Timeline, t: number, dt: number, ordering: boolean) {
 
 function GlobeRig({ T }: { T: Timeline }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
-  useFrame(() => placeGlobeCamera(camera, T.dir, T.distance, T.lift));
+  const size = useThree((s) => s.size);
+  useFrame(() => {
+    T.width = size.width;
+    T.height = size.height;
+    placeGlobeCamera(camera, T);
+  });
   return null;
+}
+
+/** PaperEarthScene's lighting (soft fill, low sun from the upper left), but riding with the camera as it flies. */
+function GlobeLights() {
+  const light = useRef<THREE.DirectionalLight>(null);
+  const right = useMemo(() => new THREE.Vector3(), []);
+  const up = useMemo(() => new THREE.Vector3(), []);
+  const back = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera }) => {
+    if (!light.current) return;
+    right.setFromMatrixColumn(camera.matrixWorld, 0);
+    up.setFromMatrixColumn(camera.matrixWorld, 1);
+    back.setFromMatrixColumn(camera.matrixWorld, 2);
+    light.current.position.set(0, 0, 0).addScaledVector(right, -3).addScaledVector(up, 2.5).addScaledVector(back, 4);
+  });
+  return (
+    <>
+      <ambientLight intensity={0.55} />
+      <hemisphereLight args={['#dfe9ff', '#1a2140', 0.5]} />
+      <directionalLight ref={light} intensity={2.1} />
+    </>
+  );
 }
 
 const PIN_UP = new THREE.Vector3(0, 1, 0);
@@ -187,7 +247,8 @@ function Pin({
   const ring = useRef<THREE.Mesh>(null);
   const head = useRef<THREE.Mesh>(null);
   const size = useThree((s) => s.size);
-  const normal = useMemo(() => latLonToVec(lat, lon), [lat, lon]);
+  const normal = useMemo(() => latLonToVector(lat, lon), [lat, lon]);
+  const base = useMemo(() => normal.clone().multiplyScalar(SURFACE), [normal]);
   const quat = useMemo(() => new THREE.Quaternion().setFromUnitVectors(PIN_UP, normal), [normal]);
   const camDir = useMemo(() => new THREE.Vector3(), []);
   const screen = useMemo(() => new THREE.Vector3(), []);
@@ -198,7 +259,7 @@ function Pin({
     const b = born(T);
     const t = now();
     const pop = b == null ? 0 : easeOutBack(clamp01((t - b) / 0.45));
-    const alt = T.distance - 1;
+    const alt = T.distance - SURFACE;
     g.scale.setScalar(Math.max(0.07 * Math.min(1, Math.max(0.012, alt / 1.5)) * pop, 1e-6));
     g.visible = pop > 0;
     if (ring.current) {
@@ -218,7 +279,7 @@ function Pin({
   });
 
   return (
-    <group ref={group} position={normal} quaternion={quat} visible={false}>
+    <group ref={group} position={base} quaternion={quat} visible={false}>
       <mesh ref={head} position={[0, 1.15, 0]}>
         <sphereGeometry args={[0.32, 16, 12]} />
         <meshStandardMaterial color={color} roughness={0.6} />
@@ -248,7 +309,7 @@ function RouteArc({ T }: { T: Timeline }) {
     const out: THREE.Vector3[] = [];
     for (let i = 0; i <= N; i++) {
       const f = i / N;
-      out.push(slerpDir(new THREE.Vector3(), a, b, f).setLength(1.012 + Math.sin(Math.PI * f) * Math.min(0.25, angle * 0.15)));
+      out.push(slerpDir(new THREE.Vector3(), a, b, f).setLength(SURFACE + 0.012 + Math.sin(Math.PI * f) * Math.min(0.25, angle * 0.15)));
     }
     return out;
   }, [T]);
@@ -390,7 +451,7 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
   return (
     <div
       className={`absolute inset-0 overflow-hidden ${ordering ? 'z-20 cursor-pointer' : ''}`}
-      style={{ backgroundColor: SPACE }}
+      style={{ background: SPACE_BACKGROUND }}
       onClick={ordering ? () => (T.current.skip = true) : undefined}
       role={ordering ? 'status' : undefined}
     >
@@ -398,12 +459,11 @@ export function LandingGlobe({ ordering, onLanded }: { ordering: boolean; onLand
         <Stars />
       </div>
       <div ref={globe} className="absolute inset-0">
-        <Canvas flat dpr={[1, 2]} gl={{ alpha: true, antialias: true }} camera={{ fov: PEEK.fov }}>
+        <Canvas flat dpr={[1, 2]} gl={{ alpha: true, antialias: true }} camera={{ fov: tl.fov }}>
           <GlobeRig T={tl} />
           <GlobeLights />
-          <Suspense fallback={null}>
-            <OrigamiGlobe />
-          </Suspense>
+          {/* the camera does the turning and tilting, so the globe sits square */}
+          <PaperEarth speed={0} startLongitude={0} lean={0} tilt={0} />
           {located && tl.user && (
             <>
               {tl.user.found && <Pin T={tl} lat={tl.user.lat} lon={tl.user.lon} born={(t) => t.userAt} color="#ffe36e" tag={youTag} ping />}
