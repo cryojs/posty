@@ -8,6 +8,7 @@ import { ActivityPanel } from '../components/dashboard/ActivityPanel';
 import { CameraFeed } from '../components/dashboard/CameraFeed';
 import { DemoTools } from '../components/dashboard/DemoTools';
 import { DrivePanel } from '../components/dashboard/DrivePanel';
+import { Landmarks } from '../components/dashboard/Landmarks';
 import { MissionControls } from '../components/dashboard/MissionControls';
 import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
@@ -133,6 +134,8 @@ export function ControlRoom({ demo }: { demo: boolean }) {
   const connected = useRobot((s) => s.snapshot?.connected ?? false);
   // re-render when the robot changes floor so we pick up the new floor's map
   const floor = useRobot((s) => s.snapshot?.floor);
+  // and when the robot sends a new map or landmarks
+  useRobot((s) => s.snapshot?.mapVersion);
   const error = useRobot((s) => s.error);
   const navigate = useNavigate();
   // ?robot=ws://<pi>:9090 links the live robot without a rebuild
@@ -236,6 +239,7 @@ export function ControlRoom({ demo }: { demo: boolean }) {
             <MotorsCard />
             <PanelTabs />
             {panel === 'drive' ? <DrivePanel /> : <MissionControls building={client!.getBuilding()} />}
+            <Landmarks />
             <DemoTools />
             <ActivityPanel />
             <Shortcuts />
