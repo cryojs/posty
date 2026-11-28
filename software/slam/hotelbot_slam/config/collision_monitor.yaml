@@ -1,0 +1,97 @@
+# Collision checking with the lidar: Nav2's Collision Monitor sits between every
+# command source and esp32_bridge, and slows or stops the robot before it hits
+# something it can see.
+#
+#   web app ─► /cmd_vel_teleop ─► collision_monitor_teleop ─► /cmd_vel_teleop_safe ─┐
+#                                                                                   ├─► esp32_bridge
+#   Nav2 ─► velocity_smoother ─► /cmd_vel_smoothed ─► collision_monitor_nav ─► /cmd_vel ─┘
+#
+# The teleop monitor starts with esp32_bridge (launch_helpers.py), so it runs
+# while mapping too. The Nav2 one starts in navigation.launch.py. Both nodes
+# read the settings under /** below. Their topics are remapped in the launch files.
+#
+# What it does, using /scan in base_link:
+#   FootprintApproach  slows down so the robot is always at least
+#                      time_before_collision seconds from touching an obstacle
+#                      on its current course (forward, backward or turning).
+#   MarginStop         stops dead when something is inside a margin on the side
+#                      it is moving towards: 15 cm ahead when driving forward,
+#                      15 cm behind when reversing, 5 cm around when turning on
+#                      the spot. Moving away from an obstacle is always allowed.
+#   Stale lidar        no scan for source_timeout seconds: everything stops.
+#
+# Points INSIDE the footprint itself freeze the robot in every direction (Nav2
+# treats that as already colliding). If the lidar sees part of the robot, crop
+# that out of /scan, or the robot will not move. Watch
+# /teleop_collision_state and /nav_collision_state to see which zone acted.
+#
+# The polygons below are nav2.yaml's footprint (axle assumed mid-deck).
+# MEASURE the robot and update both files together.
+
+/**:
+  ros__parameters:
+    base_frame_id: base_link
+    odom_frame_id: odom
+    cmd_vel_in_topic: cmd_vel_in       # remapped per node
+    cmd_vel_out_topic: cmd_vel_out     # remapped per node
+    state_topic: collision_state       # remapped per node
+    enable_stamped_cmd_vel: false
+    transform_tolerance: 0.2
+    source_timeout: 1.0                # the lidar publishes at 10 Hz
+    base_shift_correction: true
+    stop_pub_timeout: 1.0
+
+    polygons: ["FootprintApproach", "MarginStop"]
+    FootprintApproach:
+      type: polygon
+      action_type: approach
+      points: "[[0.235, 0.27], [0.235, -0.27], [-0.235, -0.27], [-0.235, 0.27]]"
+      time_before_collision: 1.0
+      simulation_time_step: 0.05
+      min_points: 3
+      visualize: false
+      enabled: true
+    MarginStop:
+      type: velocity_polygon
+      action_type: stop
+      holonomic: false
+      min_points: 3
+      visualize: false
+      enabled: true
+      # Checked in order; the first one whose speed range matches the command is used.
+      velocity_polygons: ["turning", "forward", "backward", "fallback"]
+      turning:
+        points: "[[0.285, 0.32], [0.285, -0.32], [-0.285, -0.32], [-0.285, 0.32]]"
+        linear_min: -0.05
+        linear_max: 0.05
+        theta_min: -3.0
+        theta_max: 3.0
+      forward:
+        points: "[[0.385, 0.28], [0.385, -0.28], [0.0, -0.28], [0.0, 0.28]]"
+        linear_min: 0.0
+        linear_max: 2.0
+        theta_min: -3.0
+        theta_max: 3.0
+      backward:
+        points: "[[0.0, 0.28], [0.0, -0.28], [-0.385, -0.28], [-0.385, 0.28]]"
+        linear_min: -2.0
+        linear_max: 0.0
+        theta_min: -3.0
+        theta_max: 3.0
+      fallback:
+        points: "[[0.235, 0.27], [0.235, -0.27], [-0.235, -0.27], [-0.235, 0.27]]"
+        linear_min: -2.0
+        linear_max: 2.0
+        theta_min: -3.0
+        theta_max: 3.0
+
+    observation_sources: ["scan"]
+    scan:
+      type: scan
+      topic: /scan
+      enabled: true
+
+lifecycle_manager_teleop_safety:
+  ros__parameters:
+    autostart: true
+    node_names: ["collision_monitor_teleop"]

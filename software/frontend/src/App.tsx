@@ -5,6 +5,7 @@ import { ControlRoom } from './pages/ControlRoom';
 import { Home } from './pages/Home';
 import { HowItWorks } from './pages/HowItWorks';
 import { Login } from './pages/Login';
+import { MapView } from './map-view/MapView';
 
 export function App() {
   return (
@@ -23,6 +24,7 @@ export function App() {
             </RequireAuth>
           }
         />
+        <Route path="/map" element={<MapView />} />
         <Route path="/login" element={<Login />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

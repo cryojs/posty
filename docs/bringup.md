@@ -99,6 +99,8 @@ Check each row, and write down what you saw:
 | **turn off** while holding ↑ | Wheels stop. The card says stopped by the operator |
 | Unplug the ESP32 USB while driving | Wheels stop (firmware watchdog, 250 ms). The card says the link was lost. Plug back in: still off until **turn on** |
 | `Ctrl+C` the launch while driving | Wheels stop |
+| Nothing within 40 cm of the robot: `ros2 topic echo /teleop_collision_state` while holding ↑ | `action_type` stays 0 (no action). If it says stop with nothing around, the lidar is seeing the robot itself: crop it out of `/scan` |
+| Put a box 30 cm in front of the lidar, hold ↑ | Wheels don't turn. Hold ↓: they turn backward. (For bench tests where the room is in the way, `teleop_collision_check:=false` turns this off. Never drive on the floor with it off) |
 | Camera tab (webcam plugged into the Pi) | Shows **LIVE** and the webcam picture. The launch log says `Camera on: /dev/video0`, or why it's off |
 
 If a wheel turns the wrong way, fix it in the firmware (`forwardLevel` in `drive_config.h`), not in the Pi config. The counts and the drive direction must agree.
