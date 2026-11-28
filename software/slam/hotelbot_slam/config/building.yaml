@@ -1,0 +1,12 @@
+# Which floors have maps, and where the elevator door is on each one.
+# Fill in elevator_door after mapping each floor: drive to the spot in front of
+# the doors, facing out, and read the pose from `ros2 topic echo /amcl_pose`.
+# [x, y, yaw] in meters and radians, in that floor's own map frame.
+
+maps_dir: ~/hotelbot_maps          # floor_<n>/map.yaml lives here (save_floor_map)
+
+floors:
+  1:
+    elevator_door: [0.0, 0.0, 0.0]
+  2:
+    elevator_door: [0.0, 0.0, 0.0]
