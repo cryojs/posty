@@ -276,6 +276,47 @@ describe('RosbridgeRobotClient', () => {
 
   });
 
+  describe('velocity', () => {
+    const MOVING = { valid: true, reason: null, linear_mps: -0.25, angular_radps: 0.4, left_mps: -0.342, right_mps: -0.158, distance_m: 3.2, window_s: 0.4, stamp: 1 };
+    const odom = (vx: number) => ({ pose: { pose: { position: { x: 0, y: 0 } } }, twist: { twist: { linear: { x: vx }, angular: { z: 0 } } } });
+
+    it('subscribes to /web/velocity and shows it on the snapshot', async () => {
+      const { socket, snap } = await connected();
+      expect(socket.ops('subscribe').map((m) => m.topic)).toContain('/web/velocity');
+      socket.json('/web/velocity', MOVING);
+      expect(snap().velocity).toMatchObject({ valid: true, linear: -0.25, angular: 0.4, left: -0.342, right: -0.158 });
+      expect(snap().speed).toBeCloseTo(0.25);
+    });
+
+    it('prefers /web/velocity over the jumpy /odom twist for speed', async () => {
+      const { socket, snap } = await connected();
+      socket.json('/web/velocity', { ...MOVING, linear_mps: 0.2 });
+      socket.topic('/odom', odom(0.35));
+      expect(snap().speed).toBeCloseTo(0.2);
+    });
+
+    it('still reads speed from /odom on a robot without /web/velocity', async () => {
+      const { socket, snap } = await connected();
+      socket.topic('/odom', odom(0.35));
+      expect(snap().speed).toBeCloseTo(0.35);
+      expect(snap().velocity ?? null).toBeNull();
+    });
+
+    it('passes on why the robot cannot measure it', async () => {
+      const { socket, snap } = await connected();
+      socket.json('/web/velocity', { ...MOVING, valid: false, reason: 'The ESP32 USB link was lost.', linear_mps: 0, angular_radps: 0 });
+      expect(snap().velocity).toMatchObject({ valid: false, reason: 'The ESP32 USB link was lost.', linear: 0 });
+      expect(snap().speed).toBe(0);
+    });
+
+    it('goes unknown when the connection drops', async () => {
+      const { socket, snap } = await connected();
+      socket.json('/web/velocity', MOVING);
+      socket.close();
+      expect(snap().velocity).toMatchObject({ valid: false, reason: 'lost the connection to the robot' });
+    });
+  });
+
   it('resubscribes after the connection drops', async () => {
     const { socket } = await connected();
     socket.close();
