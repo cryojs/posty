@@ -12,7 +12,7 @@ import { MapScene } from '../components/map/MapScene';
 import { useRobot } from '../robot/store';
 import planPoster from '../assets/eng_lg_plan.png';
 
-const LAUNCH_KEY = 'pidge-control-launched';
+const LAUNCH_KEY = 'posty-control-launched';
 
 function useOncePerSession(key: string): [boolean, () => void] {
   const [show, setShow] = useState(() => {

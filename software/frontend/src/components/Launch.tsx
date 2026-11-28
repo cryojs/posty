@@ -26,7 +26,7 @@ function prefersReducedMotion() {
 }
 
 /**
- * Launch screen: a parcel gets postmarked, Pidge rolls in, grabs it and
+ * Launch screen: a parcel gets postmarked, Posty Bot rolls in, grabs it and
  * drives off, then the paper lifts away to reveal the page.
  *
  * `ready` lets the caller hold the screen until something has loaded
@@ -158,7 +158,7 @@ export function Launch({
           />
         </div>
 
-        {/* Pidge */}
+        {/* Posty Bot */}
         <div
           className="absolute bottom-[14px] left-[24%] w-[26%] min-w-[120px]"
           style={{ transform: `translateX(${robotX})`, transition: robotTransition }}
