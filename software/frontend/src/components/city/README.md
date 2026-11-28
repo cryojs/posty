@@ -1,6 +1,8 @@
 # Paper city
 
-A living white-paper model city around a crossroads, modelled on an origami-city photo. It has folded-card towers with spires, stepped tops, gable roofs and cut-out window grids (some lit warm), with crease lines and a slightly different card tone per building. There are zebra crossings, traffic lights, street lamps with pools of light, market stalls, paper trees, and paper cars, buses, people and birds. Three Posty Bots (red, blue and yellow) do their rounds on the pavement. It's the home page's background (`src/pages/Home.tsx`).
+A living paper model of Paris around a crossroads, on an evening sky. Buildings are folded from coloured card: Haussmann blocks in honey stone with zinc-blue mansard roofs and terracotta chimneys, plus pastel gables and shops with café awnings in the airmail colours. The Eiffel Tower, folded from kraft card with a tricolore on top, stands on the skyline. There are zebra crossings, traffic lights, street lamps with pools of light, market stalls, green paper trees, and coloured paper cars, buses, people and birds. Three Postys (red, blue and yellow) do their rounds on the pavement. It's the home page's background (`src/pages/Home.tsx`).
+
+The model never shows an edge: paper ground runs to the horizon, the roads carry on, and rows of low Haussmann blocks (`Surroundings`, instanced) fade into haze that matches the sky dome (`SkyDome`) at the horizon. The camera is a low postcard view (`CAM_FOV`, `CAM_R`, `CAM_EL`), and the ring keeps clear of wherever it orbits on the current screen size.
 
 It's alive:
 - The traffic lights run a cycle: east–west green, amber, north–south green, amber, then a walk phase.

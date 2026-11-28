@@ -4,6 +4,7 @@ import { useAuth } from '../auth';
 import { BRAND } from '../brand';
 import { PaperCityScene } from '../components/city/PaperCity';
 import { RobotDoodle } from '../components/doodles';
+import { PaperLoader } from '../components/PaperLoader';
 import { LandingGlobe } from '../components/locate/LandingGlobe';
 
 /** The posty logo as a paper sticker. */
@@ -16,19 +17,31 @@ function PaperLogo() {
   );
 }
 
-/** Letters cut from white card, each set down by hand (a hair crooked). */
+/** Airmail card colours, letter by letter. */
+const CARD = ['#d64534', '#2f5aa8', '#f2b632', '#3f7d4e', '#d64534', '#2f5aa8', '#f2b632'];
+
+/** Letters cut from coloured card, each set down by hand (a hair crooked, a hair high or low). */
 function CutLetters({ text }: { text: string }) {
+  let n = 0;
   return (
-    <span className="paper-cut" aria-label={text}>
-      {[...text].map((ch, i) =>
-        ch === ' ' ? (
-          <span key={i}>&nbsp;</span>
-        ) : (
-          <span key={i} aria-hidden style={{ rotate: `${[-1.2, 0.8, -0.4, 1.1, -0.9, 0.5][i % 6]}deg` }}>
+    <span className="paper-title" aria-label={text}>
+      {[...text].map((ch, i) => {
+        if (ch === ' ') return <span key={i}>&nbsp;</span>;
+        const k = n++;
+        return (
+          <span
+            key={i}
+            aria-hidden
+            style={{
+              color: CARD[k % CARD.length],
+              rotate: `${[-5, 3, -2, 4, -3, 2, -4][k % 7]}deg`,
+              translate: `0 ${[0.02, -0.03, 0.01, -0.02, 0.03, -0.01, 0][k % 7]}em`,
+            }}
+          >
             {ch}
           </span>
-        ),
-      )}
+        );
+      })}
     </span>
   );
 }
@@ -42,13 +55,15 @@ export function Home() {
   const navigate = useNavigate();
   const [ordering, setOrdering] = useState(false);
   const [cityGone, setCityGone] = useState(false);
+  const [cityReady, setCityReady] = useState(false);
   const team = useAuth().status === 'in';
   // fade in with CSS (no timers, so it works even while the city is busy loading); fade out on Order
   const show = ordering ? 'pointer-events-none opacity-0 transition-opacity duration-500' : 'paper-in';
 
   return (
-    <div className="relative h-dvh overflow-hidden bg-[#5b5854]">
-      {!cityGone && <PaperCityScene className="absolute inset-0" leaving={ordering} />}
+    <div className="relative h-dvh overflow-hidden bg-[#e9c4bd]">
+      {!cityGone && <PaperCityScene className="absolute inset-0" leaving={ordering} onReady={() => setCityReady(true)} />}
+      <PaperLoader ready={cityReady} />
 
       <LandingGlobe
         ordering={ordering}
@@ -71,10 +86,10 @@ export function Home() {
       </header>
 
       <div className={`pointer-events-none absolute inset-x-0 top-[11%] z-10 flex flex-col items-center px-4 text-center ${show}`}>
-        <h1 className="text-5xl leading-tight sm:text-7xl">
+        <h1 className="text-6xl sm:text-8xl">
           <CutLetters text={`meet ${BRAND.name.toLowerCase()}.`} />
         </h1>
-        <p className="mt-2 text-lg font-semibold text-ink [text-shadow:0_1px_0_rgba(255,255,255,.7)] sm:text-xl">{BRAND.tagline}</p>
+        <p className="paper-tape mt-4 -rotate-1 px-5 py-1.5 text-lg sm:text-2xl">{BRAND.tagline}</p>
         <button
           type="button"
           onClick={() => setOrdering(true)}

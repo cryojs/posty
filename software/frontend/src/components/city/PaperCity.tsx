@@ -116,7 +116,7 @@ function Ground() {
     return t;
   }, []);
   const pave = useMemo(() => {
-    const t = paperTexture(PAPER, 9);
+    const t = paperTexture('#f4e6cf', 9);
     t.repeat.set(6, 6);
     return t;
   }, []);
@@ -129,11 +129,7 @@ function Ground() {
   ];
   return (
     <group>
-      {/* the model's base board, with a little thickness */}
-      <mesh position={[0, -0.35, 0]} receiveShadow>
-        <boxGeometry args={[BASE * 2 + 1, 0.7, BASE * 2 + 1]} />
-        <meshStandardMaterial color={PAPER_SHADE} roughness={1} />
-      </mesh>
+      {/* no base board: the model sits straight on Paris's paper ground (Surroundings) */}
       {/* roads */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.01, 0]} receiveShadow>
         <planeGeometry args={[BASE * 2, ROAD_HALF * 2]} />
@@ -190,7 +186,7 @@ function Crossings() {
 
 // ---------------------------------------------------------------- buildings
 
-type Kind = 'tower' | 'deco' | 'gable' | 'block' | 'shop';
+type Kind = 'tower' | 'deco' | 'gable' | 'block' | 'shop' | 'paris';
 type Spec = { x: number; z: number; w: number; d: number; h: number; kind: Kind; seed: number };
 
 const faceCache = new Map<string, ReturnType<typeof faceTextures>>();
@@ -204,8 +200,15 @@ function face(width: number, height: number, seed: number, shop: boolean, narrow
   return f;
 }
 
-/** Each building is cut from a slightly different sheet of off-white card. */
-const TONES = ['#f8f6f1', '#f6f1e7', '#f3eee4', '#faf8f3', '#f1ebdf', '#f7f3ea'];
+/** Each building is cut from its own sheet of coloured card: Paris pastels. */
+const TONES = ['#f6c9ad', '#f5df9c', '#bfe0c0', '#bcd0f0', '#efc0d9', '#f7e6c8', '#e8c29b', '#f2b5a3'];
+/** Haussmann stone: creams and honeys, so the boulevards read as Paris. */
+const STONE = ['#f8ead0', '#f3dcb5', '#f6e3c3', '#fbefd8'];
+/** Mansard roofs: Paris zinc, a blue-grey card. */
+const ZINC = '#8ea3bd';
+const CHIMNEY = '#d98a6c';
+/** Café awnings. */
+const AWNINGS = ['#d64534', '#2f5aa8', '#3f7d4e', '#e9a03b', '#b0426b'];
 const Tone = createContext(PAPER);
 
 /** Fold lines: a soft pencil-grey crease along every edge, like scored card. */
@@ -299,7 +302,8 @@ function Building({ s }: { s: Spec }) {
   const shops = roadFaces(s);
   const rand = rng(s.seed + 99);
   const yaw = (rand() - 0.5) * 0.035;
-  const tone = TONES[Math.floor(rand() * TONES.length)];
+  const pick = rand();
+  const tone = s.kind === 'paris' ? STONE[Math.floor(pick * STONE.length)] : TONES[Math.floor(pick * TONES.length)];
   return (
     <Tone.Provider value={tone}>
       <group position={[s.x, 0, s.z]} rotation-y={yaw}>
@@ -323,6 +327,31 @@ function BuildingBody({ s, shops }: { s: Spec; shops: boolean[] }) {
           <Awnings s={s} faces={shops} />
         </group>
       );
+    case 'paris': {
+      // Haussmann block: stone walls, a cornice, a zinc mansard roof and a row of chimneys
+      const body = h * 0.78;
+      const roof = h - body;
+      const side = 1 / Math.SQRT2;
+      return (
+        <group>
+          <CardBox cx={x} cz={z} w={w} d={d} h={body} y0={0.18} seed={seed} shopFaces={shops} lit={0.22} cap={0.35} />
+          <Slab cx={x} cz={z} w={w + 0.35} d={d + 0.35} y={body + 0.18} t={0.22} />
+          <mesh position={[x, body + 0.4 + roof / 2, z]} rotation-y={Math.PI / 4} scale={[w / side / 2, 1, d / side / 2]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.36, 0.5, roof, 4, 1]} />
+            <meshStandardMaterial color={ZINC} roughness={1} flatShading />
+            <Crease />
+          </mesh>
+          {[-0.3, 0.05, 0.32].map((f, i) => (
+            <mesh key={i} position={[x + w * f, body + 0.4 + roof + 0.35, z + d * (i % 2 ? 0.12 : -0.12)]} castShadow>
+              <boxGeometry args={[0.45, 0.9, 0.3]} />
+              <meshStandardMaterial color={CHIMNEY} roughness={1} />
+              <Crease />
+            </mesh>
+          ))}
+          {shops.some(Boolean) && <Awnings s={s} faces={shops} />}
+        </group>
+      );
+    }
     case 'gable': {
       // a 3-sided prism (cylinder with 3 sides) laid along the ridge, apex up
       const alongX = w >= d;
@@ -395,6 +424,7 @@ function BuildingBody({ s, shops }: { s: Spec; shops: boolean[] }) {
 }
 
 function Awnings({ s, faces }: { s: Spec; faces: boolean[] }) {
+  const color = AWNINGS[s.seed % AWNINGS.length];
   const items: Array<{ p: [number, number, number]; r: number; len: number }> = [];
   const y = 2.05;
   if (faces[0]) items.push({ p: [s.x + s.w / 2 + 0.45, y, s.z], r: -Math.PI / 2, len: s.d * 0.8 });
@@ -407,7 +437,7 @@ function Awnings({ s, faces }: { s: Spec; faces: boolean[] }) {
         <group key={i} position={a.p} rotation-y={a.r}>
           <mesh rotation-x={0.45} castShadow>
             <boxGeometry args={[a.len, 0.05, 1.0]} />
-            <meshStandardMaterial color="#ece7dc" roughness={1} />
+            <meshStandardMaterial color={color} roughness={1} />
           </mesh>
         </group>
       ))}
@@ -421,21 +451,21 @@ function cityPlan(): Spec[] {
   let seed = 1;
   const S = (x: number, z: number, w: number, d: number, h: number, kind: Kind): Spec => ({ x, z, w, d, h, kind, seed: seed++ * 13 });
   const plan: Spec[] = [
-    // far quadrant (-x, -z): the tall downtown
-    S(-10.2, -10.2, 7, 7, 30, 'deco'),
-    S(-18.5, -9.2, 5, 5.5, 20, 'tower'),
-    S(-9.5, -18.6, 6, 5.5, 15, 'gable'),
-    S(-17.5, -17.5, 5.5, 5.5, 12, 'block'),
+    // far quadrant (-x, -z): Haussmann blocks
+    S(-10.2, -10.2, 7, 7, 14, 'paris'),
+    S(-18.5, -9.2, 5, 5.5, 11, 'paris'),
+    S(-9.5, -18.6, 6, 5.5, 12, 'paris'),
+    S(-17.5, -17.5, 5.5, 5.5, 10, 'paris'),
     // left quadrant (-x, +z)
-    S(-9.2, 9.0, 5.5, 5, 19, 'tower'),
+    S(-9.2, 9.0, 5.5, 5, 12, 'paris'),
     S(-9.0, 15.6, 5, 5.5, 10, 'gable'),
     S(-16.2, 8.6, 6, 4.4, 4.2, 'shop'),
-    S(-16.5, 15.5, 5.5, 5.5, 8, 'block'),
+    S(-16.5, 15.5, 5.5, 5.5, 9, 'paris'),
     // right quadrant (+x, -z)
-    S(9.6, -9.6, 6.2, 6.2, 16, 'deco'),
+    S(9.6, -9.6, 6.2, 6.2, 13, 'paris'),
     S(16.8, -8.8, 5, 4.6, 11, 'gable'),
     S(8.8, -16.4, 4.8, 5, 4.4, 'shop'),
-    S(16.4, -16.4, 5.5, 5.5, 13, 'block'),
+    S(16.4, -16.4, 5.5, 5.5, 12, 'paris'),
     // near quadrant (+x, +z): kept low, with a market square on the corner
     S(16.0, 8.6, 6.5, 4.4, 4.2, 'shop'),
     S(8.6, 17.0, 4.4, 6.5, 4.2, 'shop'),
@@ -459,11 +489,11 @@ function cityPlan(): Spec[] {
         [30.5, 23.5],
       ]) {
         // the corner nearest the camera stays low so it never hides the crossroads
-        if (nearCam && u + v < 34) continue;
+        if (nearCam && (u + v < 34 || (u < 26 && v > 26))) continue;
         const h = nearCam ? 3.5 + rand() * 2 : 5 + rand() * (u + v < 40 ? 12 : 8);
-        const kinds: Kind[] = nearCam ? ['shop', 'block'] : ['block', 'gable', 'block', 'tower'];
+        const kinds: Kind[] = nearCam ? ['shop'] : ['paris', 'gable', 'paris', 'block'];
         const kind = kinds[Math.floor(rand() * kinds.length)];
-        plan.push(S(sx * u, sz * v, 5 + rand() * 0.8, 5 + rand() * 0.8, kind === 'shop' ? 4.2 : h, kind));
+        plan.push(S(sx * u, sz * v, 5 + rand() * 0.8, 5 + rand() * 0.8, kind === 'shop' ? 4.2 : kind === 'paris' ? Math.min(h, 12) + 2 : h, kind));
       }
     }
   }
@@ -582,11 +612,11 @@ function Tree({ x, z, s = 1 }: { x: number; z: number; s?: number }) {
     <group position={[x, 0.18, z]} scale={s}>
       <mesh position={[0, 0.6, 0]} castShadow>
         <cylinderGeometry args={[0.07, 0.1, 1.2, 6]} />
-        <meshStandardMaterial color={PAPER_SHADE} roughness={1} />
+        <meshStandardMaterial color="#b98a5e" roughness={1} />
       </mesh>
       <mesh position={[0, 1.75, 0]} scale={[1, 1.25, 1]} castShadow receiveShadow>
         <icosahedronGeometry args={[0.8, 0]} />
-        <meshStandardMaterial color="#eef0e4" roughness={1} flatShading />
+        <meshStandardMaterial color={x * 7 + z * 3 > 0 ? '#9cc58a' : '#b5d39a'} roughness={1} flatShading />
       </mesh>
     </group>
   );
@@ -623,7 +653,7 @@ function Stall({ x, z, rot = 0, seed }: { x: number; z: number; rot?: number; se
       )}
       <mesh position={[0, 2.35, 0.1]} rotation-x={0.3} castShadow>
         <boxGeometry args={[2.1, 0.05, 1.4]} />
-        <meshStandardMaterial color="#ece7dc" roughness={1} />
+        <meshStandardMaterial color={AWNINGS[seed % AWNINGS.length]} roughness={1} />
       </mesh>
     </group>
   );
@@ -856,9 +886,254 @@ function Birds() {
   );
 }
 
+// ---------------------------------------------------------------- the Eiffel Tower
+
+/** Where the tower stands: out past the model, on the skyline right of the title. */
+const EIFFEL_AT: [number, number] = [-14, -138];
+const EIFFEL = '#a9714b';
+const EIFFEL_DARK = '#8b5a3a';
+
+/** A straight strip of card from one point to another (a leg or a brace). */
+function Strut({ from, to, t = 0.35, color = EIFFEL }: { from: [number, number, number]; to: [number, number, number]; t?: number; color?: string }) {
+  const { position, quaternion, length } = useMemo(() => {
+    const a = new THREE.Vector3(...from);
+    const b = new THREE.Vector3(...to);
+    const dir = b.clone().sub(a);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    return { position: a.add(b).multiplyScalar(0.5), quaternion: q, length: dir.length() };
+  }, [from, to]);
+  return (
+    <mesh position={position} quaternion={quaternion} castShadow>
+      <boxGeometry args={[t, length, t]} />
+      <meshStandardMaterial color={color} roughness={1} />
+    </mesh>
+  );
+}
+
+/** A tricolore on a stick. */
+function Flag({ y }: { y: number }) {
+  return (
+    <group position={[0, y, 0]}>
+      {(['#2f5aa8', '#fffdf7', '#d64534'] as const).map((c, i) => (
+        <mesh key={c} position={[0.35 + i * 0.5, 0, 0]}>
+          <boxGeometry args={[0.5, 0.7, 0.04]} />
+          <meshStandardMaterial color={c} roughness={1} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * The Eiffel Tower, folded from kraft card: four splayed legs with arches between them,
+ * two platforms, a tapering spire, and a flag on top.
+ */
+function EiffelTower({ x, z }: { x: number; z: number }) {
+  const legs = [
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ] as const;
+  const P1 = 9;
+  const P2 = 19;
+  const TOP = 33;
+  return (
+    <group position={[x, 0.18, z]}>
+      {/* the Champ de Mars */}
+      <mesh position={[0, 0.03, 0]} receiveShadow>
+        <boxGeometry args={[13, 0.06, 13]} />
+        <meshStandardMaterial color="#a9cf8f" roughness={1} />
+        <Crease />
+      </mesh>
+    <group rotation-y={Math.PI / 4} scale={1.05}>
+      {legs.map(([a, b]) => (
+        <group key={`${a}${b}`}>
+          <Strut from={[a * 3.4, 0, b * 3.4]} to={[a * 1.75, P1, b * 1.75]} t={0.7} />
+          <Strut from={[a * 1.75, P1 + 0.5, b * 1.75]} to={[a * 0.85, P2, b * 0.85]} t={0.45} />
+          {/* cross braces on each leg, the lattice in one fold */}
+          <Strut from={[a * 3.0, 1.5, b * 3.0]} to={[a * 2.1, P1 - 2, b * 2.1]} t={0.12} color={EIFFEL_DARK} />
+        </group>
+      ))}
+      {/* arches between the legs */}
+      {[0, 1, 2, 3].map((i) => (
+        <group key={i} rotation-y={(i * Math.PI) / 2}>
+          <mesh position={[0, 3.6, 2.75]} castShadow>
+            <torusGeometry args={[2.2, 0.16, 6, 16, Math.PI]} />
+            <meshStandardMaterial color={EIFFEL} roughness={1} />
+          </mesh>
+          <Strut from={[-1.8, P1 - 1.2, 1.95]} to={[1.8, P1 - 1.2, 1.95]} t={0.14} color={EIFFEL_DARK} />
+        </group>
+      ))}
+      <mesh position={[0, P1 + 0.25, 0]} castShadow receiveShadow>
+        <boxGeometry args={[4.6, 0.5, 4.6]} />
+        <meshStandardMaterial color={EIFFEL_DARK} roughness={1} />
+        <Crease />
+      </mesh>
+      <mesh position={[0, P2 + 0.2, 0]} castShadow>
+        <boxGeometry args={[2.3, 0.4, 2.3]} />
+        <meshStandardMaterial color={EIFFEL_DARK} roughness={1} />
+        <Crease />
+      </mesh>
+      <mesh position={[0, (P2 + TOP) / 2 + 0.2, 0]} rotation-y={Math.PI / 4} castShadow>
+        <cylinderGeometry args={[0.28, 1.15, TOP - P2, 4, 1]} />
+        <meshStandardMaterial color={EIFFEL} roughness={1} flatShading />
+        <Crease />
+      </mesh>
+      <mesh position={[0, TOP + 0.4, 0]} castShadow>
+        <boxGeometry args={[0.7, 0.6, 0.7]} />
+        <meshStandardMaterial color={EIFFEL_DARK} roughness={1} />
+      </mesh>
+      <mesh position={[0, TOP + 1.9, 0]}>
+        <cylinderGeometry args={[0.04, 0.06, 2.6, 6]} />
+        <meshStandardMaterial color={EIFFEL_DARK} roughness={1} />
+      </mesh>
+      <Flag y={TOP + 2.7} />
+    </group>
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------- beyond the model
+
+const FAR = 240;
+
+/**
+ * Paris carries on past the model: paper ground to the horizon, the two roads running
+ * on, and rows of low Haussmann blocks with zinc roofs that fade into the evening haze.
+ * So no edge of the model ever shows, even as the camera rises on Order.
+ */
+/** How far out the camera orbits on this screen (CameraRig steps back on narrow screens). */
+function orbitRadius(width: number, height: number) {
+  return CAM_R * Math.max(1, 1.25 / Math.max(0.5, width / height)) * Math.cos(CAM_EL);
+}
+
+function Surroundings() {
+  const size = useThree((st) => st.size);
+  const camR = orbitRadius(size.width, size.height);
+  const ground = useMemo(() => {
+    const t = paperTexture('#efd9bd', 21);
+    t.repeat.set(60, 60);
+    return t;
+  }, []);
+  const road = useMemo(() => {
+    const t = roadTexture();
+    t.repeat.set(FAR / 2, 1);
+    return t;
+  }, []);
+  const { bodies, roofs } = useMemo(() => {
+    const rand = rng(77);
+    const bodies: { p: THREE.Vector3; s: THREE.Vector3; c: THREE.Color }[] = [];
+    const roofs: { p: THREE.Vector3; s: THREE.Vector3 }[] = [];
+    const STEP = 7.2;
+    for (let x = -FAR; x <= FAR; x += STEP) {
+      for (let z = -FAR; z <= FAR; z += STEP) {
+        const inside = Math.abs(x) < BASE + 3 && Math.abs(z) < BASE + 3;
+        const onRoad = Math.abs(x) < ROAD_HALF + 3.2 || Math.abs(z) < ROAD_HALF + 3.2;
+        const rr = Math.hypot(x, z);
+        // the camera's side: nothing where it flies, and low roofs in front of it
+        const camSide = Math.atan2(x, z) > 0.1 && Math.atan2(x, z) < 1.0;
+        if (inside || onRoad || rr > FAR || (camSide && Math.abs(rr - camR) < 9)) continue;
+        if (Math.hypot(x - EIFFEL_AT[0], z - EIFFEL_AT[1]) < 15) continue;
+        const w = 5 + rand() * 1.2;
+        const d = 5 + rand() * 1.2;
+        // between the camera and the crossroads only low shops, so nothing blocks the view
+        const h = camSide && rr < camR ? 3 + rand() * 1.5 : camSide && rr < camR + 40 ? 5 + rand() * 3 : 9 + rand() * 6;
+        const c = new THREE.Color(rand() < 0.7 ? STONE[Math.floor(rand() * STONE.length)] : TONES[Math.floor(rand() * TONES.length)]);
+        bodies.push({ p: new THREE.Vector3(x, h / 2, z), s: new THREE.Vector3(w, h, d), c });
+        // mansards on the tall blocks, a thin zinc cap on the little shops
+        const roof = h > 7 ? 2.2 : 0.45;
+        roofs.push({ p: new THREE.Vector3(x, h + roof / 2, z), s: new THREE.Vector3(w * (h > 7 ? 0.8 : 0.98), roof, d * (h > 7 ? 0.8 : 0.98)) });
+      }
+    }
+    return { bodies, roofs };
+  }, [camR]);
+  const bodyRef = useRef<THREE.InstancedMesh>(null);
+  const roofRef = useRef<THREE.InstancedMesh>(null);
+  useEffect(() => {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    bodies.forEach((b, i) => {
+      bodyRef.current!.setMatrixAt(i, m.compose(b.p, q, b.s));
+      bodyRef.current!.setColorAt(i, b.c);
+    });
+    roofs.forEach((r, i) => roofRef.current!.setMatrixAt(i, m.compose(r.p, q, r.s)));
+    bodyRef.current!.instanceMatrix.needsUpdate = true;
+    if (bodyRef.current!.instanceColor) bodyRef.current!.instanceColor.needsUpdate = true;
+    roofRef.current!.instanceMatrix.needsUpdate = true;
+  }, [bodies, roofs]);
+  return (
+    <group>
+      <mesh rotation-x={-Math.PI / 2} position={[0, -0.02, 0]} receiveShadow>
+        <circleGeometry args={[FAR * 2.6, 64]} />
+        <meshStandardMaterial map={ground} roughness={1} />
+      </mesh>
+      {[0, Math.PI / 2].map((r) => (
+        <mesh key={r} rotation={[-Math.PI / 2, 0, r]} position={[0, -0.005, 0]} receiveShadow>
+          <planeGeometry args={[FAR * 2, ROAD_HALF * 2]} />
+          <meshStandardMaterial map={road} roughness={1} />
+        </mesh>
+      ))}
+      <instancedMesh ref={bodyRef} args={[undefined, undefined, bodies.length]} receiveShadow>
+        <boxGeometry />
+        <meshStandardMaterial roughness={1} />
+      </instancedMesh>
+      <instancedMesh ref={roofRef} args={[undefined, undefined, roofs.length]}>
+        <cylinderGeometry args={[0.36 * Math.SQRT2, 0.5 * Math.SQRT2, 1, 4, 1]} />
+        <meshStandardMaterial color={ZINC} roughness={1} flatShading />
+      </instancedMesh>
+    </group>
+  );
+}
+
+const SKY: [number, string][] = [
+  [-1, '#e9c4bd'],
+  [0.02, '#e9c4bd'],
+  [0.14, '#f8d6c0'],
+  [0.38, '#f3c9c4'],
+  [0.7, '#bfc2e6'],
+  [1, '#9fb2df'],
+];
+
+/** The evening sky, as one big paper bowl that meets the haze at the horizon. */
+function SkyDome() {
+  const geo = useMemo(() => {
+    const g = new THREE.SphereGeometry(520, 48, 24);
+    const pos = g.getAttribute('position');
+    const colors: number[] = [];
+    const c = new THREE.Color();
+    const a = new THREE.Color();
+    const b = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i) / 520;
+      let k = 0;
+      while (k < SKY.length - 2 && y > SKY[k + 1][0]) k++;
+      const [y0, c0] = SKY[k];
+      const [y1, c1] = SKY[k + 1];
+      const t = Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
+      c.copy(a.set(c0)).lerp(b.set(c1), t);
+      colors.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    return g;
+  }, []);
+  const camera = useThree((st) => st.camera);
+  const ref = useRef<THREE.Mesh>(null);
+  useFrame(() => ref.current?.position.copy(camera.position));
+  return (
+    <mesh ref={ref} geometry={geo} renderOrder={-1}>
+      <meshBasicMaterial vertexColors side={THREE.BackSide} fog={false} depthWrite={false} />
+    </mesh>
+  );
+}
+
 // ---------------------------------------------------------------- camera + scene
 
-const TARGET = new THREE.Vector3(0, 3, 0);
+const TARGET = new THREE.Vector3(0, 5, 0);
+/** A postcard view: low enough to see the rooftops, the evening sky and the Eiffel Tower. */
+const CAM_FOV = 44;
+const CAM_R = 46;
+const CAM_EL = 0.24;
 
 /**
  * The camera drifts slowly round the model and leans with the pointer. On Order
@@ -888,17 +1163,32 @@ function CameraRig({ still, leaving }: { still: boolean; leaving: boolean }) {
     const t = still ? 0 : state.clock.elapsedTime;
     // a slow drift round the model, nudged by the pointer
     const az = 0.55 + Math.sin(t * 0.04) * 0.12 + parallax.current.x * 0.12;
-    const el = 0.66 + parallax.current.y * 0.06;
-    // step back on narrow screens so the crossroads still fits
-    const r = 62 * Math.max(1, 1.25 / Math.max(0.5, size.width / size.height));
+    const el = CAM_EL + parallax.current.y * 0.04;
+    // step back (and look down a little more) on narrow screens so the crossroads still fits
+    const narrow = Math.max(1, 1.25 / Math.max(0.5, size.width / size.height));
+    const r = CAM_R * narrow;
     camera.position.set(TARGET.x + r * Math.cos(el) * Math.sin(az), TARGET.y + r * Math.sin(el), TARGET.z + r * Math.cos(el) * Math.cos(az));
     camera.lookAt(TARGET);
   });
   return null;
 }
 
-/** A warm grey backdrop, like the photo's studio paper. */
-export const CITY_BACKGROUND = 'radial-gradient(ellipse 110% 85% at 50% 35%, #77736e 0%, #5b5854 55%, #43413e 100%)';
+/** A Paris evening in coloured paper: peach sky over lilac and blue. */
+export const CITY_BACKGROUND = 'radial-gradient(ellipse 120% 90% at 50% 30%, #ffe3c6 0%, #f6c3b2 40%, #b9b6db 75%, #8fa5cf 100%)';
+/** fog fades the far city into the sky right at the horizon (SkyDome) */
+const FOG = '#e9c4bd';
+
+/** Calls `onReady` once the scene has drawn a few frames (textures built, shaders compiled). */
+function ReadySignal({ onReady }: { onReady?: () => void }) {
+  const frames = useRef(0);
+  const done = useRef(false);
+  useFrame(() => {
+    if (done.current || ++frames.current < 4) return;
+    done.current = true;
+    onReady?.();
+  });
+  return null;
+}
 
 function City({ still, leaving }: { still: boolean; leaving: boolean }) {
   const initial = useMemo(makeSim, []);
@@ -909,8 +1199,8 @@ function City({ still, leaving }: { still: boolean; leaving: boolean }) {
   const tones = useMemo(() => {
     const rand = rng(3);
     return {
-      cars: sim.current.vehicles.map((v) => (v.length > 4 ? PAPER : ['#f4f1ea', '#ebe5d8', '#f4f1ea', '#e2dccf'][Math.floor(rand() * 4)])),
-      people: sim.current.crowd.slots.map(() => (rand() < 0.7 ? PAPER : '#ebe5d8')),
+      cars: sim.current.vehicles.map((v) => (v.length > 4 ? '#9cc58a' : ['#e8705a', '#6f93cf', '#f2c14e', '#f6eddc', '#c98bb0'][Math.floor(rand() * 5)])),
+      people: sim.current.crowd.slots.map(() => ['#e8705a', '#6f93cf', '#f2c14e', '#9cc58a', '#c98bb0', '#f6eddc'][Math.floor(rand() * 6)]),
     };
   }, []);
   useEffect(() => () => faceCache.forEach((f) => (f.map.dispose(), f.emissive.dispose())), []);
@@ -923,6 +1213,9 @@ function City({ still, leaving }: { still: boolean; leaving: boolean }) {
       {plan.map((s) => (
         <Building key={s.seed} s={s} />
       ))}
+      <EiffelTower x={EIFFEL_AT[0]} z={EIFFEL_AT[1]} />
+      <Surroundings />
+      <SkyDome />
       <Lamps glow={glow} />
       <TrafficLights />
       {/* market square on the near corner */}
@@ -971,22 +1264,24 @@ export type PaperCitySceneProps = {
   style?: CSSProperties;
   /** Order pressed: the camera pulls up and away (see CameraRig). */
   leaving?: boolean;
+  /** the city has drawn its first frames: time to lift the loading screen */
+  onReady?: () => void;
 };
 
 /**
  * The living paper city, ready to drop into a sized, positioned container
  * (e.g. `absolute inset-0`) with UI laid on top.
  */
-export function PaperCityScene({ className, style, leaving = false }: PaperCitySceneProps) {
+export function PaperCityScene({ className, style, leaving = false, onReady }: PaperCitySceneProps) {
   const reduced = usePrefersReducedMotion();
   return (
     <div className={className} style={{ background: CITY_BACKGROUND, ...style }}>
-      <Canvas shadows dpr={[1, 2]} camera={{ fov: 30, near: 1, far: 700, position: [30, 35, 40] }}>
-        <fog attach="fog" args={['#5b5854', leaving ? 300 : 70, leaving ? 700 : 130]} />
-        <hemisphereLight args={['#fffaf2', '#a39d94', 2.4]} />
+      <Canvas flat shadows dpr={[1, 2]} camera={{ fov: CAM_FOV, near: 0.5, far: 1200, position: [23, 16, 38] }}>
+        <fog attach="fog" args={[FOG, leaving ? 260 : 110, leaving ? 640 : 330]} />
+        <hemisphereLight args={['#fff6ee', '#c9b3a8', 1.85]} />
         <directionalLight
           position={[-22, 34, -8]}
-          intensity={3.4}
+          intensity={2.5}
           color="#fff3e2"
           castShadow
           shadow-mapSize={[2048, 2048]}
@@ -1000,6 +1295,7 @@ export function PaperCityScene({ className, style, leaving = false }: PaperCityS
           shadow-camera-far={120}
         />
         <City still={reduced} leaving={leaving} />
+        <ReadySignal onReady={onReady} />
       </Canvas>
     </div>
   );

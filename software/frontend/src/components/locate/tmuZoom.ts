@@ -255,6 +255,46 @@ function drawPlan(p: Pen) {
   ctx.restore();
 }
 
+/*
+ * Each level's data only reaches so far (province ±1500 km, city ±20 km, street ±1 km
+ * around ENG). So that no edge of the data ever shows, the coarser level is always
+ * drawn underneath, and each finer level fades out softly before its data runs out.
+ */
+const REACH = { city: 19e3, street: 950 };
+
+let scratch: HTMLCanvasElement | null = null;
+/** Draw a level on its own canvas, fade its edges out around `reach` meters from ENG, then lay it down. */
+function layer(ctx: CanvasRenderingContext2D, pen: Pen, width: number, height: number, alpha: number, reach: number, draw: (p: Pen) => void) {
+  const c = ctx.canvas;
+  scratch ??= document.createElement('canvas');
+  if (scratch.width !== c.width || scratch.height !== c.height) {
+    scratch.width = c.width;
+    scratch.height = c.height;
+  }
+  const g = scratch.getContext('2d')!;
+  g.setTransform(ctx.getTransform());
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  g.clearRect(0, 0, width, height);
+  draw({ ...pen, ctx: g });
+  // soft round edge, centred on ENG (local 0,0)
+  const cx = pen.ox;
+  const cy = pen.oy;
+  const r = reach * pen.k;
+  const fade = g.createRadialGradient(cx, cy, r * 0.62, cx, cy, r);
+  fade.addColorStop(0, 'rgba(0,0,0,1)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalCompositeOperation = 'destination-in';
+  g.fillStyle = fade;
+  g.fillRect(0, 0, width, height);
+  g.globalCompositeOperation = 'source-over';
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(scratch, 0, 0);
+  ctx.restore();
+}
+
 /** Draw the map for `view` into a canvas sized `width`×`height` CSS px (already scaled for DPR). */
 export function drawTmu(ctx: CanvasRenderingContext2D, data: TmuMap | null, view: ZoomView, width: number, height: number) {
   const k = height / view.vh;
@@ -262,13 +302,15 @@ export function drawTmu(ctx: CanvasRenderingContext2D, data: TmuMap | null, view
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, width, height);
 
-  if (data && view.province > 0.01) {
+  // the province map is the base under everything (it reaches far past any screen)
+  if (data && (view.province > 0.01 || view.city > 0.01 || view.street > 0.01 || view.plan > 0.01)) {
     const d = data.province;
-    ctx.globalAlpha = view.province;
+    ctx.globalAlpha = 1;
     ctx.fillStyle = SEA;
     ctx.fillRect(0, 0, width, height);
     fill(pen, d.land, d.q, GREEN);
     fill(pen, d.lakes, d.q, SEA);
+    ctx.globalAlpha = view.province;
     stroke(pen, d.provinces, d.q, 'rgba(31,42,68,.55)', 1.2, [2, 4]);
     stroke(pen, d.borders, d.q, 'rgba(31,42,68,.8)', 1.6, [8, 5]);
     for (const [s, lat, lon, water] of PROVINCE_LABELS) {
@@ -276,28 +318,49 @@ export function drawTmu(ctx: CanvasRenderingContext2D, data: TmuMap | null, view
       text(pen, s, x, y, water ? 20 : 26, { color: water ? '#dbe8fb' : INK, italic: water });
     }
   }
-  if (data && view.city > 0.01) {
+  // the streets stay on under the floor plan, and the city under the streets, so no level's edge ever shows
+  const streetA = Math.max(view.street, view.plan > 0.01 ? 1 : 0);
+  const cityA = data ? Math.max(view.city, streetA > 0.01 ? 1 : 0) : 0;
+  if (data && cityA > 0.01) {
     const d = data.city;
-    ctx.globalAlpha = view.city;
-    ctx.fillStyle = SEA;
-    ctx.fillRect(0, 0, width, height);
     // land goes from park green to paper as we come down toward the streets
     const g = 1 - smooth(Math.log(60e3), Math.log(8e3), Math.log(view.vh));
     const land = mix(GREEN, PAPER, 1 - g);
-    fill(pen, d.land, d.q, land);
-    fill(pen, d.islands, d.q, land);
-    stroke(pen, d.main, d.q, 'rgba(31,42,68,.35)', 1);
-    stroke(pen, d.hwy, d.q, '#fbf7ee', 4);
-    stroke(pen, d.hwy, d.q, INK, 1.6);
+    layer(ctx, pen, width, height, cityA, REACH.city, (p) => {
+      p.ctx.fillStyle = SEA;
+      p.ctx.fillRect(0, 0, width, height);
+      fill(p, d.land, d.q, land);
+      fill(p, d.islands, d.q, land);
+      stroke(p, d.main, d.q, 'rgba(31,42,68,.35)', 1);
+      stroke(p, d.hwy, d.q, '#fbf7ee', 4);
+      stroke(p, d.hwy, d.q, INK, 1.6);
+    });
+    ctx.globalAlpha = view.city;
     const [lx, ly] = ll(43.6, -79.37);
     text(pen, 'Lake Ontario', lx, ly, 26, { color: '#dbe8fb', italic: true });
     text(pen, 'Toronto', -2500, 6000, 34);
   }
-  if (data && view.street > 0.01) {
+  if (data && streetA > 0.01) {
     const d = data.street;
+    layer(ctx, pen, width, height, streetA, REACH.street, (p) => {
+      p.ctx.fillStyle = PAPER;
+      p.ctx.fillRect(0, 0, width, height);
+      drawStreets(p, d);
+    });
     ctx.globalAlpha = view.street;
-    ctx.fillStyle = PAPER;
-    ctx.fillRect(0, 0, width, height);
+    const size = Math.min(24, Math.max(14, 18 * k));
+    for (const l of d.labels) text(pen, l.t, l.x, l.y, size, { angle: l.a });
+  }
+  if (view.plan > 0.01) {
+    ctx.globalAlpha = view.plan;
+    drawPlan(pen);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawStreets(pen: Pen, d: TmuMap['street']) {
+  const { k } = pen;
+  {
     fill(pen, d.buildings, d.q, '#e6d8bb');
     stroke(pen, d.buildings, d.q, 'rgba(31,42,68,.35)', 0.8);
     const w = Math.max(2, 9 * k);
@@ -313,14 +376,7 @@ export function drawTmu(ctx: CanvasRenderingContext2D, data: TmuMap | null, view
     pen.ctx.strokeStyle = COLORS.red;
     pen.ctx.lineWidth = 2.5;
     pen.ctx.stroke();
-    const size = Math.min(24, Math.max(14, 18 * k));
-    for (const l of d.labels) text(pen, l.t, l.x, l.y, size, { angle: l.a });
   }
-  if (view.plan > 0.01) {
-    ctx.globalAlpha = view.plan;
-    drawPlan(pen);
-  }
-  ctx.globalAlpha = 1;
 }
 
 function mix(a: string, b: string, t: number): string {

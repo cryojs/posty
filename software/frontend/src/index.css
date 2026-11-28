@@ -8,6 +8,8 @@
   --font-paper: 'Fredoka', 'Bricolage Grotesque', ui-rounded, system-ui, sans-serif;
   /* a quiet serif for the home page headline, like letters cut from stationery */
   --font-cut: 'Fraunces', Georgia, 'Times New Roman', serif;
+  /* the home page title: fat, round letters, like shapes cut from card */
+  --font-title: 'Bagel Fat One', 'Fredoka', ui-rounded, system-ui, sans-serif;
 
   --color-paper: #f3ecdf;
   --color-paper-2: #ebe1cf;
@@ -434,4 +436,95 @@ body,
 }
 .paper-cut > span {
   display: inline-block;
+}
+
+/* The home page title: each letter cut from coloured card (the airmail colours), with a
+   thick white paper border and a soft shadow on the model city behind. */
+.paper-title {
+  font-family: var(--font-title);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+.paper-title > span {
+  display: inline-block;
+  -webkit-text-stroke: 0.17em #fffdf7;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 0.05em 0 rgba(31, 42, 68, 0.45)) drop-shadow(0 0.14em 0.18em rgba(31, 42, 68, 0.35));
+  transition: transform 0.2s;
+}
+.paper-title > span:hover {
+  transform: translateY(-0.06em) rotate(-4deg);
+}
+/* A strip of white paper tape with the subtitle written on it. */
+.paper-tape {
+  font-family: var(--font-paper);
+  font-weight: 600;
+  color: var(--color-ink);
+  background: #fffdf7;
+  border-radius: 3px;
+  box-shadow:
+    0 2px 0 rgba(31, 42, 68, 0.25),
+    0 8px 18px rgba(31, 42, 68, 0.25);
+  /* torn ends */
+  clip-path: polygon(0 8%, 2% 0, 98% 4%, 100% 0, 99% 50%, 100% 100%, 97% 94%, 3% 100%, 0 92%, 1% 50%);
+}
+
+/* ---------- loading screen ---------- */
+.paper-loader {
+  background: radial-gradient(ellipse 120% 90% at 50% 30%, #ffe3c6 0%, #f6c3b2 45%, #b9b6db 80%, #8fa5cf 100%);
+}
+.paper-loader-card {
+  background: #fffdf7;
+  border-radius: 18px 22px 16px 20px;
+  rotate: -1.5deg;
+  box-shadow:
+    inset 0 -4px 0 rgba(31, 42, 68, 0.08),
+    0 6px 0 rgba(31, 42, 68, 0.25),
+    0 18px 40px rgba(31, 42, 68, 0.25);
+}
+.paper-loader-bot {
+  animation: loader-roll 1.2s ease-in-out infinite;
+}
+@keyframes loader-roll {
+  0%,
+  100% {
+    transform: translateX(-14px) rotate(-3deg);
+  }
+  50% {
+    transform: translateX(14px) translateY(-4px) rotate(3deg);
+  }
+}
+/* an airmail-striped strip that keeps sliding along */
+.paper-loader-track {
+  width: 13rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #efe6d6;
+  box-shadow: inset 0 1px 2px rgba(31, 42, 68, 0.2);
+}
+.paper-loader-track > span {
+  display: block;
+  width: 200%;
+  height: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-mail-red) 0 10px,
+    #fffdf7 10px 16px,
+    var(--color-mail-blue) 16px 26px,
+    #fffdf7 26px 32px
+  );
+  animation: loader-slide 1.1s linear infinite;
+}
+@keyframes loader-slide {
+  to {
+    transform: translateX(-45.25px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paper-loader-bot,
+  .paper-loader-track > span {
+    animation: none;
+  }
 }
