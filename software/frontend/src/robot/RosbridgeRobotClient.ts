@@ -231,6 +231,11 @@ export class RosbridgeRobotClient implements RobotClient {
     return this.robotMap ? IDENTITY : this.alignment;
   }
 
+  toFloorPlan(p: Point2D): Point2D | null {
+    if (!this.robotMap) return { x: p.x, y: p.y };
+    return this.alignment.aligned ? mapToPlan(this.alignment, p) : null;
+  }
+
   getSnapshot(): RobotSnapshot {
     return this.state;
   }

@@ -1,4 +1,5 @@
 import { BRAND, STATUS_COPY } from '../../brand';
+import { useDistanceToYou } from '../../metrics-panel';
 import { useRobot } from '../../robot/store';
 import type { SafetyState } from '../../robot/types';
 import { BlockedIcon, BoxIcon } from '../icons';
@@ -13,11 +14,11 @@ const TONE: Record<string, string> = {
 };
 
 /** One number with a small label above it; shows a dash when there's nothing to measure. */
-function Stat({ label, value, unit }: { label: string; value: string | null; unit?: string }) {
+function Stat({ label, value, unit, title }: { label: string; value: string | null; unit?: string; title?: string }) {
   return (
-    <div className="min-w-0 px-3 first:pl-0 last:pr-0">
+    <div className="min-w-0 px-2 first:pl-0 last:pr-0" title={title}>
       <dt className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">{label}</dt>
-      <dd className={`truncate font-mono text-lg leading-tight tabular-nums ${value == null ? 'text-ink-faint' : 'text-ink'}`}>
+      <dd className={`truncate font-mono text-base leading-tight tabular-nums ${value == null ? 'text-ink-faint' : 'text-ink'}`}>
         {value ?? '—'}
         {value != null && unit && <span className="ml-0.5 text-xs text-ink-soft">{unit}</span>}
       </dd>
@@ -48,6 +49,7 @@ export function StatsPanel() {
   const s = useRobot((st) => st.snapshot);
   // ETAs come in sim seconds; show wall-clock time when the demo runs fast
   const speedUp = useRobot((st) => (st.demo ? st.simSpeed : 1));
+  const toYou = useDistanceToYou();
   if (!s) return null;
   const st = STATUS_COPY[s.status];
   const enRoute = s.status === 'navigating' || s.status === 'blocked';
@@ -66,10 +68,11 @@ export function StatsPanel() {
           {s.goal ? `→ ${s.goal.label ?? 'that spot'}` : s.status === 'driving' ? `you're driving ${name}` : `${name} is free`}
         </span>
       </div>
-      <dl className="grid grid-cols-3 divide-x divide-ink/15">
+      <dl className="grid grid-cols-4 divide-x divide-ink/15">
         <Stat label="eta" value={enRoute && s.eta != null ? fmtDuration(s.eta / speedUp) : null} />
         <Stat label="distance" value={enRoute && Number.isFinite(dist) ? dist.toFixed(dist >= 100 ? 0 : 1) : null} unit="m" />
         <Stat label="speed" value={s.speed.toFixed(2)} unit="m/s" />
+        <Stat label="to you" value={toYou.value} unit={toYou.unit} title={toYou.note} />
       </dl>
       {s.safety && <SafetyLine safety={s.safety} />}
     </section>
