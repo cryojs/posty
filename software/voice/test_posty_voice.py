@@ -14,12 +14,160 @@ import time
 import unittest
 from pathlib import Path
 
+import glance
+from context import ScreenContext, is_deictic
 from mcp_stdio import Server, Tool
 from places import HOME, Alignment, Places, normalize
+from posty import Posty
+from posty_voice import HOOK_TRANSCRIPT, tools
 from rosbridge import Rosbridge
 
 HERE = Path(__file__).resolve().parent
 FAKE_ROBOT = HERE.parent / 'frontend' / 'tools' / 'fake_rosbridge.py'
+MANIFEST = HERE / 'voiceos.integration.json'
+ROOM_A = Places().points['room_a']
+
+
+def screen(**data):
+    """A /web/context message from the control room, as it arrived just now."""
+    return ScreenContext(data, received=time.time())
+
+
+class ScreenContextTest(unittest.TestCase):
+    places = Places()
+
+    def test_knows_when_people_mean_the_pointer(self):
+        for said in ['there', 'over there', 'here', 'this room', 'that one', "where I'm pointing", 'it there',
+                     'the spot I picked', 'where my cursor is', 'Posty, go there']:
+            self.assertTrue(is_deictic(said), said)
+        for said in ['room B', 'the atrium', 'home', 'hall c', '']:
+            self.assertFalse(is_deictic(said), said)
+
+    def test_pointer_on_a_room_means_that_room(self):
+        x, y = ROOM_A
+        spot = screen(cursor={'x': x + 0.5, 'y': y, 'idle_s': 1}).target(self.places)
+        self.assertTrue(spot.is_place)
+        self.assertEqual(spot.name, 'Room A')
+        self.assertEqual(spot.how, 'pointer')
+
+    def test_pointer_on_open_floor_is_a_spot_near_a_room(self):
+        x, y = ROOM_A
+        spot = screen(cursor={'x': x + 4.0, 'y': y + 3.0, 'idle_s': 0}).target(self.places)
+        self.assertFalse(spot.is_place)
+        self.assertIn('the spot you pointed at near', spot.name)
+
+    def test_label_the_page_gave_wins(self):
+        spot = screen(cursor={'x': 0, 'y': 0, 'place': 'Hall C', 'idle_s': 0}).target(self.places)
+        self.assertEqual(spot.name, 'Hall C')
+
+    def test_an_old_pointer_falls_back_to_the_picked_trip(self):
+        x, y = ROOM_A
+        s = screen(cursor={'x': 1, 'y': 1, 'idle_s': 600}, picked={'x': x, 'y': y, 'label': 'Room A'})
+        self.assertEqual(s.target(self.places).how, 'picked')
+        self.assertEqual(s.target(self.places, prefer='picked').name, 'Room A')
+
+    def test_nothing_to_point_at(self):
+        with self.assertRaises(ValueError) as e:
+            ScreenContext().target(self.places)
+        self.assertIn("can't see the control room", str(e.exception))
+        with self.assertRaises(ValueError) as e:
+            screen(page='control').target(self.places)
+        self.assertIn('Point at a spot', str(e.exception))
+        stale = ScreenContext({'cursor': {'x': 1, 'y': 1}}, received=time.time() - 60)
+        self.assertFalse(stale.open)
+
+    def test_describes_the_screen(self):
+        x, y = ROOM_A
+        text = screen(cursor={'x': x, 'y': y, 'idle_s': 0}, picked={'x': 0, 'y': 0, 'label': 'Hall D'},
+                      panel='drive').describe(self.places)
+        self.assertIn('pointing at Room A', text)
+        self.assertIn('trip to Hall D is picked', text)
+        self.assertIn('remote-control', text)
+
+
+class GlanceTest(unittest.TestCase):
+    def test_cards_stay_inside_voiceos_limits(self):
+        posty = Posty('ws://unused')
+        for result in [posty._trip_result('Room B', 12.0), posty.destinations(),
+                       posty._trip_result('the spot you pointed at near a very long room name indeed', 300)]:
+            blocks = result[glance.GLANCE]['blocks']
+            self.assertTrue(1 <= len(blocks) <= 3)
+            self.assertLess(len(json.dumps(result[glance.GLANCE])), 32000)
+            for b in blocks:
+                if b['type'] == 'header':
+                    self.assertLessEqual(len(b['title']), 60)
+                if b['type'] == 'list':
+                    self.assertLessEqual(len(b['rows']), 6)
+                if b['type'] == 'stats':
+                    self.assertLessEqual(len(b['items']), 3)
+                    self.assertTrue(all(len(i['value']) <= 20 for i in b['items']))
+
+
+class TranscriptHookTest(unittest.TestCase):
+    def posty_seeing(self, **data):
+        posty = Posty('ws://unused')
+        posty.ros.latest['/web/context'] = {'data': json.dumps(data)}
+        posty.ros.received['/web/context'] = time.time()
+        return posty
+
+    def test_tells_the_agent_what_is_under_the_mouse(self):
+        x, y = ROOM_A
+        posty = self.posty_seeing(cursor={'x': x, 'y': y, 'idle_s': 0})
+        out = posty.hook_transcript(transcript='Posty, take this there', frontmostApp='com.google.Chrome')
+        self.assertIn('pointing at Room A', out['additionalContext'])
+        self.assertIn('send_posty_there', out['additionalContext'])
+
+    def test_leaves_other_speech_alone(self):
+        posty = self.posty_seeing(cursor={'x': 0, 'y': 0, 'idle_s': 0})
+        self.assertEqual(posty.hook_transcript(transcript='what is the weather tomorrow'), {})
+        self.assertEqual(Posty('ws://unused').hook_transcript(transcript='Posty go there'), {})  # no control room
+
+    def test_is_an_mcp_tool_that_never_errors(self):
+        server = Server('t', '1', tools(Posty('ws://unused')))
+        result = server.call(HOOK_TRANSCRIPT, {'transcript': 'Posty go there', 'frontmostApp': None})
+        self.assertFalse(result['isError'])
+        self.assertEqual(json.loads(result['content'][0]['text']), {})
+
+
+class ManifestTest(unittest.TestCase):
+    manifest = json.loads(MANIFEST.read_text())
+
+    def test_tools_match_the_server(self):
+        served = {t.name: t for t in tools(Posty('ws://unused')) if not t.name.startswith('voiceos_hook_')}
+        declared = {t['name']: t for t in self.manifest['tools']}
+        self.assertEqual(set(declared), set(served))
+        for name, tool in declared.items():
+            self.assertEqual(set(tool['inputSchema'].get('properties', {})),
+                             set(served[name].schema()['inputSchema']['properties']), name)
+
+    def test_follows_the_voiceos_rules(self):
+        m = self.manifest
+        self.assertRegex(m['id'], r'^[a-z0-9]+(\.[a-z0-9-]+)+$')
+        self.assertLessEqual(len(m['summary']), 140)
+        self.assertLessEqual(len(m['asr']['vocabulary']), 50)
+        self.assertLessEqual(len(m['intents']), 30)
+        kinds = {p['kind'] for p in m['permissions']}
+        if m.get('hooks'):
+            self.assertIn('transcript', kinds)
+        names = {t['name'] for t in m['tools']}
+        for intent in m['intents']:
+            self.assertIn(intent['tool'], names)
+            for text in intent['utterances']['en']:
+                for slot in __import__('re').findall(r'{(\w+)}', text):
+                    self.assertIn(slot, intent.get('slots', {}), text)
+        for tool in m['tools']:
+            card = tool.get('confirmation')
+            read_only = tool.get('annotations', {}).get('readOnlyHint')
+            # stopping is the one action that must never wait for a click
+            should_confirm = not read_only and tool['name'] != 'stop_posty'
+            self.assertEqual(bool(card), should_confirm, f"{tool['name']}: acting tools confirm, reads and stop don't")
+            if not card:
+                continue
+            text = json.dumps(card)
+            for bound in __import__('re').findall(r'{{(\w+)}}', text):
+                self.assertIn(bound, tool['inputSchema']['properties'], tool['name'])
+            roles = [i['role'] for f in card['root'].get('footer', []) for i in f.get('items', [])]
+            self.assertEqual(sorted(roles), ['cancel', 'confirm'], tool['name'])
 
 
 class PlacesTest(unittest.TestCase):
@@ -179,10 +327,72 @@ class EndToEndTest(unittest.TestCase):
         self.assertFalse(event['ok'])
         self.assertIn('motors are off', event['reply'])
 
-    def test_lists_five_voice_commands(self):
+    def test_lists_the_voice_commands(self):
         names = {t['name'] for t in self.voice.request('tools/list')['result']['tools']}
-        self.assertEqual(names, {'deliver_to', 'where_is_posty', 'stop_posty', 'send_posty_home',
-                                 'list_destinations'})
+        self.assertEqual(names, {'deliver_to', 'send_posty_there', 'what_am_i_pointing_at', 'where_is_posty',
+                                 'stop_posty', 'send_posty_home', 'list_destinations', HOOK_TRANSCRIPT})
+
+    def point_at(self, x, y, **more):
+        """What the control room does while the mouse is over the map."""
+        self.operator.publish('/web/context', 'std_msgs/msg/String', {'data': json.dumps(
+            {'page': 'control', 'panel': 'deliver', 'cursor': {'x': x, 'y': y, 'idle_s': 0.2}, **more})})
+        time.sleep(0.3)  # the control room repeats it every second; once more covers the voice side connecting
+        self.operator.publish('/web/context', 'std_msgs/msg/String', {'data': json.dumps(
+            {'page': 'control', 'panel': 'deliver', 'cursor': {'x': x, 'y': y, 'idle_s': 0.5}, **more})})
+        time.sleep(0.3)
+
+    def test_go_there_drives_to_what_the_mouse_is_on(self):
+        self.operator.call_service('/drive/arm', 'std_srvs/srv/Trigger')
+        start = self.robot_xy()
+        self.point_at(*ROOM_A)
+        seen, _ = self.voice.tool('what_am_i_pointing_at')
+        self.assertIn('Room A', seen['message'])
+        reply, failed = self.voice.tool('send_posty_there')
+        self.assertFalse(failed, reply)
+        self.assertEqual(reply['destination'], 'Room A')
+        self.assertIn(glance.GLANCE, reply)
+        time.sleep(1.5)
+        self.assertLess(math.dist(self.robot_xy(), ROOM_A), math.dist(start, ROOM_A) - 0.3)
+        event = self.heard('send_posty_there')
+        self.assertEqual(event['pointed'], 'pointer')
+
+    def test_deliver_to_there_uses_the_pointer_too(self):
+        self.operator.call_service('/drive/arm', 'std_srvs/srv/Trigger')
+        self.point_at(*ROOM_A)
+        reply, failed = self.voice.tool('deliver_to', destination='over there')
+        self.assertFalse(failed, reply)
+        self.assertEqual(reply['destination'], 'Room A')
+
+    def test_go_there_without_the_control_room(self):
+        message, failed = self.voice.tool('send_posty_there')
+        self.assertTrue(failed)
+        self.assertIn('control room', message)
+
+    def test_send_it_sends_the_picked_trip(self):
+        self.operator.call_service('/drive/arm', 'std_srvs/srv/Trigger')
+        self.point_at(0.0, 0.0, picked={'x': ROOM_A[0], 'y': ROOM_A[1], 'label': 'Room A'})
+        reply, failed = self.voice.tool('send_posty_there', target='picked')
+        self.assertFalse(failed, reply)
+        self.assertEqual(reply['destination'], 'Room A')
+
+    def test_the_hook_answers_over_mcp(self):
+        self.point_at(*ROOM_A)
+        self.voice.tool('where_is_posty')  # make sure the voice side is connected and has the context
+        out, failed = self.voice.tool(HOOK_TRANSCRIPT, transcript='Posty take this there')
+        self.assertFalse(failed)
+        self.assertIn('Room A', out['additionalContext'])
+
+    def test_the_control_room_can_see_voiceos_is_connected(self):
+        watcher = Rosbridge(self.url)
+        watcher.connect({'/web/voiceos': 'std_msgs/msg/String'})
+        try:
+            msg = watcher.wait_for('/web/voiceos', 6.0)
+            self.assertIsNotNone(msg, 'no /web/voiceos heartbeat')
+            presence = json.loads(msg['data'])
+            self.assertTrue(presence['online'])
+            self.assertIn('send_posty_there', presence['tools'])
+        finally:
+            watcher.close()
 
     def test_refuses_to_drive_with_the_motors_off(self):
         message, failed = self.voice.tool('deliver_to', destination='room b')

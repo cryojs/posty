@@ -244,6 +244,24 @@ describe('RosbridgeRobotClient', () => {
     expect(goal.args.pose.pose.position).toMatchObject({ x: 1, y: 2 }); // no alignment applied
   });
 
+  it('knows when VoiceOS is connected (/web/voiceos)', async () => {
+    const { client, socket } = await connected();
+    const seen: boolean[] = [];
+    client.onVoiceOs((p) => seen.push(p.online));
+    socket.json('/web/voiceos', { online: true, tools: ['deliver_to'] });
+    socket.topic('/web/voiceos', { data: 'garbled' });
+    expect(seen).toEqual([true]);
+  });
+
+  it('shares what is on screen for "go there" (/web/context)', async () => {
+    const { client, socket } = await connected();
+    client.shareContext({ page: 'control', panel: 'deliver', sent_s: 1, cursor: { x: 1, y: 2, idle_s: 0 } });
+    expect(socket.ops('advertise').map((m) => m.topic)).toContain('/web/context');
+    const sent = socket.ops('publish').find((m) => m.topic === '/web/context')!;
+    expect(JSON.parse(sent.msg.data).cursor).toEqual({ x: 1, y: 2, idle_s: 0 });
+
+  });
+
   it('resubscribes after the connection drops', async () => {
     const { socket } = await connected();
     socket.close();
