@@ -1,6 +1,7 @@
 import math
 
-from hotelbot_slam.odometry.esp32_telemetry import parse_log_line
+import pytest
+
 from hotelbot_slam.odometry.kinematics import WheelGeometry, body_motion, integrate, rpm_to_distance
 
 WHEELS = WheelGeometry(wheel_diameter_m=0.2, track_width_m=0.5)
@@ -40,12 +41,48 @@ def test_arc_step_matches_many_small_steps():
     assert all(math.isclose(a, b, abs_tol=1e-6) for a, b in zip(single, many))
 
 
-def test_parse_telemetry_line():
-    sample = parse_log_line('123456,30.0,29.4,18,30.0,-30.1,19\r\n')
-    assert (sample.esp32_ms, sample.left_rpm, sample.right_rpm) == (123456, 29.4, -30.1)
+# --- odometry from the ESP32's signed Hall counts ---------------------------
+
+from hotelbot_slam.odometry.encoder_odometry import DriveGeometry, EncoderOdometry  # noqa: E402
+
+GEOMETRY = DriveGeometry()
+TICK = GEOMETRY.meters_per_tick('left')
 
 
-def test_parse_ignores_header_status_and_partial_lines():
-    for line in ['ms,l_target_rpm,l_measured_rpm,l_pwm,r_target_rpm,r_measured_rpm,r_pwm',
-                 'Motor PWM ready.', 'PID,1,2,3,4,5,6,7,8,9,10,11,12,13', '1234,3.0,2.', '']:
-        assert parse_log_line(line) is None
+def state(ms, left, right, boot='b1', session='s1', faults=()):
+    return {'sample_ms': ms, 'left_count': left, 'right_count': right, 'boot': boot,
+            'session': session, 'faults': list(faults)}
+
+
+def test_counts_integrate_into_forward_motion():
+    odo = EncoderOdometry(GEOMETRY)
+    for i in range(11):
+        odo.update(state(1000 + 40 * i, 3 * i, 3 * i))
+    assert odo.pose[0] == pytest.approx(30 * TICK)
+    assert odo.unavailable is None
+
+
+def test_new_boot_session_or_fault_restarts_the_baseline_without_moving():
+    odo = EncoderOdometry(GEOMETRY)
+    odo.update(state(1000, 0, 0))
+    odo.update(state(1040, 3, 3))
+    x = odo.pose[0]
+    assert odo.update(state(1080, 9000, 9000, boot='b2')) is None          # rebooted
+    assert odo.update(state(1120, 9003, 9003, boot='b2', session='s2')) is None  # new session
+    assert odo.update(state(1160, 9006, 9006, boot='b2', session='s2', faults=['left_hall'])) is None
+    assert odo.pose[0] == x
+
+
+def test_gaps_and_jumps_are_not_integrated():
+    odo = EncoderOdometry(GEOMETRY)
+    odo.update(state(1000, 0, 0))
+    assert odo.update(state(1500, 30, 30)) is None   # 0.5 s gap
+    assert odo.update(state(1540, 5000, 5000)) is None  # impossible in 40 ms
+    assert odo.pose == (0.0, 0.0, 0.0)
+
+
+def test_bad_geometry_is_refused():
+    with pytest.raises(ValueError):
+        DriveGeometry(left_ticks_per_rev=0)
+    with pytest.raises(ValueError):
+        DriveGeometry(right_encoder_sign=0)

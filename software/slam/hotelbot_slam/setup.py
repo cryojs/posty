@@ -14,7 +14,8 @@ setup(
     ],
     install_requires=['setuptools'],
     entry_points={'console_scripts': [
-        'wheel_odometry = hotelbot_slam.odometry.wheel_odometry_node:main',
+        'esp32_bridge = hotelbot_slam.drive.esp32_bridge_node:main',
+        'mock_esp32 = hotelbot_slam.drive.mock_esp32:main',
         'save_floor_map = hotelbot_slam.mapping.save_floor_map:main',
         'switch_floor = hotelbot_slam.localization.floor_switcher:main',
         'align_maps = hotelbot_slam.alignment.align_maps:main',

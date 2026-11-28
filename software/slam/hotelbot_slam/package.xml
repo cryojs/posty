@@ -2,7 +2,7 @@
 <package format="3">
   <name>hotelbot_slam</name>
   <version>0.1.0</version>
-  <description>Mapping and localization for the delivery robot: wheel odometry, slam_toolbox and AMCL configuration, per-floor maps.</description>
+  <description>Posty Bot on the Pi: the drive ESP32 link (odometry and driving), slam_toolbox mapping and AMCL localization.</description>
   <maintainer email="team@example.com">TX26 delivery bot team</maintainer>
   <license>MIT</license>
 
@@ -11,6 +11,7 @@
   <exec_depend>nav_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
   <exec_depend>slam_toolbox</exec_depend>
   <exec_depend>nav2_amcl</exec_depend>
   <exec_depend>nav2_map_server</exec_depend>

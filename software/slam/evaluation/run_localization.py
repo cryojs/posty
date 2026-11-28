@@ -70,7 +70,7 @@ def run(mapping_bag, mapping_run, delivery_bag, out, start_error, rate):
         yaml.safe_dump(building, f)
 
     launch = start(['ros2', 'launch', 'hotelbot_slam', 'localization.launch.py', f'map:={map_yaml}',
-                    'use_sim_time:=true', 'start_odometry:=false', f'laser_x:={laser_x}'],
+                    'use_sim_time:=true', 'start_odometry:=false', 'laser_frame:=laser', f'laser_x:={laser_x}'],
                    os.path.join(out, 'localization.log'))
     rclpy.init()
     node = rclpy.create_node('amcl_recorder')

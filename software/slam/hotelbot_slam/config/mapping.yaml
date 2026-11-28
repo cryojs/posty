@@ -15,7 +15,7 @@
 
 slam_toolbox:
   ros__parameters:
-    # --- Frames and topics (must match wheel_odometry and the lidar driver) ---
+    # --- Frames and topics (must match esp32_bridge and the lidar driver) ---
     odom_frame: odom
     map_frame: map
     base_frame: base_link          # our odometry publishes odom -> base_link

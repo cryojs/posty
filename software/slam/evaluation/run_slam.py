@@ -125,7 +125,7 @@ def stop(proc):
 def run(bag_dir, out_dir, rate, laser_x, laser_yaw, overrides):
     os.makedirs(out_dir, exist_ok=True)
     launch = start(['ros2', 'launch', 'hotelbot_slam', 'mapping.launch.py', 'use_sim_time:=true',
-                    'start_odometry:=false', f'laser_x:={laser_x}', f'laser_yaw:={laser_yaw}',
+                    'start_odometry:=false', 'laser_frame:=laser', f'laser_x:={laser_x}', f'laser_yaw:={laser_yaw}',
                     f'slam_params:={params_file(overrides)}'], os.path.join(out_dir, 'slam.log'))
     rclpy.init()
     recorder = Recorder()

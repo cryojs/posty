@@ -13,7 +13,7 @@ from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration as Arg
 from launch_ros.actions import Node
 
-from hotelbot_slam.launch_helpers import laser_mount_args, laser_mount_tf, wheel_odometry
+from hotelbot_slam.launch_helpers import esp32_bridge, esp32_bridge_args, laser_mount_args, laser_mount_tf
 
 
 def generate_launch_description():
@@ -28,7 +28,8 @@ def generate_launch_description():
         DeclareLaunchArgument('robot_params', default_value=os.path.join(share, 'config', 'robot.yaml')),
         DeclareLaunchArgument('start_odometry', default_value='true'),
         *laser_mount_args(),
-        wheel_odometry(),
+        *esp32_bridge_args(),
+        esp32_bridge(),
         laser_mount_tf(),
         Node(package='nav2_map_server', executable='map_server', name='map_server',
              parameters=[params, sim_time, {'yaml_filename': Arg('map')}]),

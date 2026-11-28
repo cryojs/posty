@@ -1,19 +1,36 @@
-# Physical robot settings. MEASURE THESE on the real robot; odometry is only as
-# good as these numbers. The defaults come from the hardware team's motor-mount
-# CAD (hardware/models/motor-mount/parameters.json): 165 mm (6.5") wheels with
-# centres 230 mm either side of the middle. Their README marks these as unconfirmed.
+# The drive ESP32 link (esp32_bridge): ports, wheel geometry and speed limits.
 #
-# wheel_diameter_m: roll the robot exactly 5 m in a straight line, count wheel
-#   turns, diameter = 5 / (turns * pi).
-# track_width_m: center of the left tire to center of the right tire. Then spin
-#   the robot 10 full turns in place; if odometry reports more than 10 turns,
-#   increase track_width_m by that ratio (and vice versa).
+# Wheel geometry: odometry is only as good as these numbers. The defaults are
+# the motor-mount CAD (hardware/models/motor-mount/parameters.json: 165 mm
+# wheels, centres 230 mm either side of the middle) and the DevKit calibration
+# in hardware/firmware/pi-drive-controller/src/drive_config.h (90 Hall
+# transitions per turn, forward reported as positive). They match the fields of
+# the HotelBot Pi odometry's wheel_geometry.json, so copy measured values across.
+#   wheel radius: roll one revolution, divide the distance by 2*pi (loaded, on the floor)
+#   track_width_m: centre of the left tire to centre of the right tire. Then spin
+#     10 turns in place; if odometry reports more, increase it by that ratio.
+#
+# Speed limits apply to Nav2 and to remote control from the web app. Remote
+# control is not collision-checked, so it gets lower limits. The ESP32 also
+# caps each wheel at max_wheel_deg_s from its hello_ack (1200 deg/s = 200 RPM).
 
-wheel_odometry:
+esp32_bridge:
   ros__parameters:
-    serial_port: /dev/ttyUSB0      # the drive ESP32: ttyUSB0 for the DevKit V1, ttyACM0 for the ESP32-S3-Zero
-    baud: 115200
-    wheel_diameter_m: 0.165
-    track_width_m: 0.46
+    serial_port: /dev/ttyUSB0      # better: the ESP32's /dev/serial/by-path/ entry; or launch with esp32_port:=
     odom_frame: odom
     base_frame: base_link
+
+    left_wheel_radius_m: 0.0825
+    right_wheel_radius_m: 0.0825
+    track_width_m: 0.46
+    left_ticks_per_rev: 90
+    right_ticks_per_rev: 90
+    left_encoder_sign: 1
+    right_encoder_sign: 1
+    max_plausible_wheel_rps: 4.0   # count jumps above this restart the baseline
+
+    max_linear_mps: 0.5
+    max_angular_radps: 1.5
+    teleop_max_linear_mps: 0.35
+    teleop_max_angular_radps: 1.2
+    command_timeout_s: 0.5         # a command source quiet for this long counts as stopped
