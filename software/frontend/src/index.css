@@ -246,6 +246,27 @@ body,
     transform: translateY(0);
   }
 }
+@keyframes voice-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.94) rotate(-1deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(1px) scale(1.02) rotate(-1deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(-1deg);
+  }
+}
+.voice-pop {
+  animation: voice-pop 0.35s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-pop {
+    animation: none;
+  }
+}
 @keyframes wiggle {
   0%,
   100% {

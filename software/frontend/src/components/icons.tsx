@@ -178,3 +178,13 @@ export function ClearIcon(p: SVGProps<SVGSVGElement>) {
     </Icon>
   );
 }
+
+/** A microphone on a stand: someone said it out loud (VoiceOS). */
+export function MicIcon(p: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...p}>
+      <rect x="5.6" y="1.6" width="4.8" height="8" rx="2.4" />
+      <path d="M3.2 7.6a4.8 4.8 0 0 0 9.6 0M8 12.4V14.6M5.6 14.6h4.8" />
+    </Icon>
+  );
+}
