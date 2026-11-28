@@ -69,7 +69,8 @@ def camera(context):
     ]
 
 
-PASS_THROUGH = ('robot_params', 'laser_x', 'laser_y', 'laser_yaw', 'laser_frame', 'esp32_port')
+PASS_THROUGH = ('robot_params', 'laser_x', 'laser_y', 'laser_yaw', 'laser_frame', 'esp32_port',
+                'teleop_collision_check')
 
 
 def when(name, value):
@@ -112,6 +113,9 @@ def generate_launch_description():
                               description='align_maps output; leave empty when the map is the floor plan'),
         DeclareLaunchArgument('robot_params', default_value=os.path.join(share, 'config', 'robot.yaml')),
         DeclareLaunchArgument('esp32_port', default_value='', description='empty uses robot.yaml'),
+        DeclareLaunchArgument('teleop_collision_check', default_value='true', choices=['true', 'false'],
+                              description='false lets remote control drive without the lidar check '
+                                          '(bench tests only); Nav2 is always checked'),
         DeclareLaunchArgument('lidar', default_value='ld19', choices=['ld19', 'rplidar', 'none'],
                               description='none if you start a lidar driver yourself (it must publish /scan)'),
         DeclareLaunchArgument('lidar_port', default_value='/dev/ttyUSB1'),

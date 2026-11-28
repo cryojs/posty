@@ -10,8 +10,9 @@
 #   track_width_m: centre of the left tire to centre of the right tire. Then spin
 #     10 turns in place; if odometry reports more, increase it by that ratio.
 #
-# Speed limits apply to Nav2 and to remote control from the web app. Remote
-# control is not collision-checked, so it gets lower limits. The ESP32 also
+# Speed limits apply to Nav2 and to remote control from the web app. Both go
+# through the lidar collision check (collision_monitor.yaml), but remote
+# control keeps lower limits until that is tested on the robot. The ESP32 also
 # caps each wheel at max_wheel_deg_s from its hello_ack (1200 deg/s = 200 RPM).
 
 esp32_bridge:
