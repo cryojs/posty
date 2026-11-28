@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAuth } from './auth';
 import { Build } from './pages/Build';
+import { CityPreview } from './pages/CityPreview';
 import { ControlRoom } from './pages/ControlRoom';
 import { GlobePreview } from './pages/GlobePreview';
 import { Home } from './pages/Home';
@@ -16,6 +17,7 @@ export function App() {
         <Route path="/how" element={<HowItWorks />} />
         <Route path="/build" element={<Build />} />
         <Route path="/globe" element={<GlobePreview />} />
+        <Route path="/city" element={<CityPreview />} />
         {/* key forces a fresh robot client when switching between demo and control */}
         <Route path="/demo" element={<ControlRoom key="demo" demo />} />
         <Route
