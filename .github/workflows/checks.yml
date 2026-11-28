@@ -63,7 +63,8 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             python3-pytest python3-numpy python3-yaml python3-serial python3-scipy \
-            python3-colcon-common-extensions g++ pkg-config libcjson-dev
+            python3-colcon-common-extensions g++ pkg-config libcjson-dev \
+            ros-jazzy-slam-toolbox
       - name: build hotelbot_slam
         run: |
           source /opt/ros/jazzy/setup.bash
