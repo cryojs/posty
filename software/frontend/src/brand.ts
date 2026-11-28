@@ -10,7 +10,7 @@ export const BRAND = {
 };
 
 export const LINKS = {
-  github: 'https://github.com/otterbox901/tx26-delivery-bot',
+  github: 'https://github.com/cryojs/posty',
   /** TODO: set once the Devpost page exists */
   devpost: 'https://devpost.com/',
 };

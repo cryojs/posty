@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { logOut, useAuth } from '../auth';
-import { BRAND } from '../brand';
+import { BRAND, LINKS } from '../brand';
 import { PaperCityScene } from '../components/city/PaperCity';
 import { RobotDoodle } from '../components/doodles';
 import { PaperLoader } from '../components/PaperLoader';
 import { LandingGlobe } from '../components/locate/LandingGlobe';
+import { GitHubIcon } from '../components/SiteChrome';
 
 /** The posty logo as a die-cut sticker. */
 function PaperLogo() {
@@ -102,6 +103,14 @@ export function Home() {
           order
         </button>
       </div>
+
+      <footer className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-4 pb-6 ${show}`}>
+        <a href={LINKS.github} target="_blank" rel="noreferrer" className="sticker landing-github pointer-events-auto relative inline-flex min-h-11 items-center gap-2.5 px-5 py-2">
+          <GitHubIcon className="h-5 w-5" />
+          <span>GitHub</span>
+          <span className="landing-github-arrow" aria-hidden>↗</span>
+        </a>
+      </footer>
     </div>
   );
 }

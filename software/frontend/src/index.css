@@ -609,7 +609,7 @@ button.sticker:active {
 .landing-login { padding: .55rem 1.35rem; font-size: 1.1rem; min-height: 44px; }
 .landing-hero { top: 10%; }
 .landing-title { display: flex; flex-direction: column; align-items: center; font-size: clamp(4.7rem, 10vw, 8.5rem); line-height: 1.05; }
-.landing-meet { display: block; font-size: .36em; line-height: 1.25; margin-bottom: .04em; }
+.landing-meet { display: block; font-size: .36em; line-height: 1.25; margin-bottom: -.3em; }
 .landing-posty { display: block; }
 .landing-title .paper-title > span {
   -webkit-text-stroke-width: .13em;
@@ -623,6 +623,8 @@ button.sticker:active {
   background: #c83e30; cursor: pointer;
 }
 .landing-order svg { width: 1.8rem; height: 1.8rem; }
+.landing-github { font-size: 1rem; line-height: 1; rotate: -2deg; }
+.landing-github-arrow { color: var(--color-mail-red); font-size: 1.2rem; line-height: 1; }
 a:focus-visible, button:focus-visible { outline: 3px solid var(--color-mail-blue); outline-offset: 8px; }
 .landing-page a:focus-visible, .landing-page button:focus-visible { outline-color: var(--color-ink); }
 
