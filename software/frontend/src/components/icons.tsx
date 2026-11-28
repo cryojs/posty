@@ -188,3 +188,22 @@ export function MicIcon(p: SVGProps<SVGSVGElement>) {
     </Icon>
   );
 }
+
+/** A speaker with sound waves (`muted`: crossed out), for reading replies aloud. */
+export function SpeakerIcon({ muted, ...p }: SVGProps<SVGSVGElement> & { muted?: boolean }) {
+  return (
+    <Icon {...p}>
+      <path d="M2 6.2h2.6L8 3.4v9.2L4.6 9.8H2z" />
+      {muted ? <path d="M10.6 6l3.4 4M14 6l-3.4 4" /> : <path d="M10.6 5.6a3.4 3.4 0 0 1 0 4.8M12.6 3.8a6 6 0 0 1 0 8.4" />}
+    </Icon>
+  );
+}
+
+/** An arrow going up and away: send. */
+export function SendIcon(p: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...p}>
+      <path d="M8 13V3.4M3.8 7.4L8 3.2l4.2 4.2" />
+    </Icon>
+  );
+}
