@@ -2,6 +2,7 @@ import { inflate, pathLength } from '../lib/grid';
 import { planOnGrid } from '../lib/plan';
 import type { RobotClient } from './RobotClient';
 import { type Alignment, IDENTITY, mapToPlan, parseAlignment, poseToMap, poseToPlan } from './ros/alignment';
+import { describeCollision } from './ros/collision';
 import { GOAL_STATUS, Rosbridge, type SocketFactory } from './ros/Rosbridge';
 import type {
   Building,
@@ -16,6 +17,7 @@ import type {
   Point2D,
   Pose2D,
   RobotSnapshot,
+  SafetyState,
 } from './types';
 
 /**
@@ -28,6 +30,8 @@ import type {
  *   /plan            nav_msgs/Path             Nav2's route                 -> snapshot.path
  *   /odom            nav_msgs/Odometry         speed and distance driven
  *   /battery_state   sensor_msgs/BatteryState  if anything publishes it     -> snapshot.battery
+ *   /teleop_collision_state, /nav_collision_state   nav2_msgs/CollisionMonitorState
+ *                    why the lidar collision check is slowing or stopping it -> snapshot.safety
  *   /navigate_to_pose  nav2_msgs/action/NavigateToPose   sendGoal / cancel
  *   /cmd_vel_teleop  geometry_msgs/Twist       remote control
  *   /drive/arm, /drive/stop  std_srvs/Trigger  enable / disable the motors
@@ -43,6 +47,7 @@ const NAV_TYPE = 'nav2_msgs/action/NavigateToPose';
 const TWIST = 'geometry_msgs/msg/Twist';
 const TRIGGER = 'std_srvs/srv/Trigger';
 const STRING = 'std_msgs/msg/String';
+const COLLISION_STATE = 'nav2_msgs/msg/CollisionMonitorState';
 const POSE_STALE_MS = 1500;
 
 type Json = Record<string, unknown>;
@@ -95,6 +100,8 @@ export class RosbridgeRobotClient implements RobotClient {
   private poseAt = 0;
   private lastOdom: Point2D | null = null;
   private teleopActive = false;
+  /** latest Collision Monitor state for each command source */
+  private collision: Record<'teleop' | 'nav', SafetyState | null> = { teleop: null, nav: null };
 
   constructor(
     url: string,
@@ -121,6 +128,7 @@ export class RosbridgeRobotClient implements RobotClient {
       odometer: 0,
       obstacles: [],
       motors: null,
+      safety: null,
     };
   }
 
@@ -140,6 +148,8 @@ export class RosbridgeRobotClient implements RobotClient {
       this.ros.subscribe('/plan', 'nav_msgs/msg/Path', (m) => this.onPlan(m), 500),
       this.ros.subscribe('/odom', 'nav_msgs/msg/Odometry', (m) => this.onOdom(m), 200),
       this.ros.subscribe('/battery_state', 'sensor_msgs/msg/BatteryState', (m) => this.onBattery(m), 2000),
+      this.ros.subscribe('/teleop_collision_state', COLLISION_STATE, (m) => this.onCollision('teleop', m)),
+      this.ros.subscribe('/nav_collision_state', COLLISION_STATE, (m) => this.onCollision('nav', m)),
     );
     this.log('info', `calling the robot at ${this.ros.url}…`, 'system');
     await this.ros.connect();
@@ -233,6 +243,7 @@ export class RosbridgeRobotClient implements RobotClient {
     if (s.source === 'teleop' && !this.goalId) patch.status = 'driving';
     else if (this.state.status === 'driving' && s.source !== 'teleop') patch.status = 'idle';
     this.set(patch);
+    this.refreshSafety();
   }
 
   private onPlan(m: Json) {
@@ -253,6 +264,29 @@ export class RosbridgeRobotClient implements RobotClient {
       odometer: this.state.odometer + (step < 1 ? step : 0),
       elapsed: this.goalId ? (Date.now() - this.goalStartedAt) / 1000 : this.state.elapsed,
     });
+  }
+
+  private onCollision(source: 'teleop' | 'nav', m: Json) {
+    this.collision[source] = describeCollision(num(m.action_type), String(m.polygon_name ?? ''));
+    this.refreshSafety();
+  }
+
+  /**
+   * Show the collision check only for a command source that is driving right
+   * now: the monitor reports on changes, so an old state can outlive the drive.
+   * A stop wins over a slowdown, and remote control over Nav2.
+   */
+  private refreshSafety() {
+    const src = this.state.motors?.source;
+    const live = [
+      this.teleopActive || src === 'teleop' ? this.collision.teleop : null,
+      this.goalId || src === 'nav' ? this.collision.nav : null,
+    ].filter((c): c is SafetyState => c !== null);
+    const next = live.find((c) => c.action === 'stop') ?? live[0] ?? null;
+    const prev = this.state.safety;
+    if (next?.action === prev?.action && next?.reason === prev?.reason) return;
+    if (next?.action === 'stop') this.log('warn', next.reason, next.cause === 'lidar' ? 'blocked' : 'obstacle', this.here());
+    this.set({ safety: next });
   }
 
   private onBattery(m: Json) {
@@ -305,7 +339,7 @@ export class RosbridgeRobotClient implements RobotClient {
       onResult: (status) => {
         if (id !== this.goalId) return;
         this.goalId = null;
-        const end = { path: [] as Point2D[], eta: null, speed: 0, distanceRemaining: 0 };
+        const end = { path: [] as Point2D[], eta: null, speed: 0, distanceRemaining: 0, safety: null };
         if (status === GOAL_STATUS.SUCCEEDED) {
           this.set({ ...end, status: 'arrived', eta: 0 });
           this.log('success', `dropped it off at ${name}! took ${((Date.now() - this.goalStartedAt) / 1000).toFixed(0)} s`, 'arrive', this.here());
@@ -323,6 +357,7 @@ export class RosbridgeRobotClient implements RobotClient {
     }
     this.goalId = id;
     this.goalStartedAt = Date.now();
+    this.collision.nav = null; // a fresh goal starts with no stale stop
     this.set({ goal, status: 'navigating', path: preview, distanceRemaining: pathLength(preview), eta: null, elapsed: 0 });
     this.log('info', `off to ${name} (${pathLength(preview).toFixed(1)} m)`, 'depart', goal.position);
     return true;
@@ -334,6 +369,7 @@ export class RosbridgeRobotClient implements RobotClient {
     this.log('warn', 'ok ok, stopping', 'stop', this.here());
     this.goalId = null;
     this.set({ status: 'cancelled', path: [], eta: null, distanceRemaining: 0 });
+    this.refreshSafety();
   }
 
   returnHome(): Promise<boolean> {
@@ -352,6 +388,7 @@ export class RosbridgeRobotClient implements RobotClient {
       if (problem && !problem.startsWith("the robot doesn't know")) this.log('warn', `remote control: ${problem}`, 'stop');
     }
     this.teleopActive = moving;
+    this.refreshSafety();
     this.ros.publish('/cmd_vel_teleop', TWIST, {
       linear: { x: linear, y: 0, z: 0 },
       angular: { x: 0, y: 0, z: angular },
