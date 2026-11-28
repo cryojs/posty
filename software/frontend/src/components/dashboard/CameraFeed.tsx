@@ -34,19 +34,49 @@ function Clock() {
   return <>{now.toLocaleTimeString([], { hour12: false })}</>;
 }
 
+type StreamState = 'connecting' | 'live' | 'offline';
+const RETRY_MS = 5000;
+
 /**
- * Live camera square. In simulation it renders the 3D world from the robot's
- * point of view; on the real robot this becomes an <img> pointing at an MJPEG
- * stream (e.g. web_video_server).
+ * Live camera square. With a stream URL (web_video_server on the Pi) it shows the
+ * robot's webcam; until that stream answers, and in the simulator, it renders the
+ * 3D map from the robot's point of view instead. A dead stream is retried every
+ * few seconds and whenever the robot reconnects.
  */
 export function CameraFeed({ plan, streamUrl }: { plan: FloorPlan; streamUrl?: string }) {
   const connected = useRobot((s) => s.snapshot?.connected ?? false);
+  const [state, setState] = useState<StreamState>('connecting');
+  const [attempt, setAttempt] = useState(0);
+
+  // try again after a failure, and right away when the robot (re)connects
+  useEffect(() => {
+    if (!streamUrl || state !== 'offline') return;
+    const t = setTimeout(() => {
+      setState('connecting');
+      setAttempt((a) => a + 1);
+    }, RETRY_MS);
+    return () => clearTimeout(t);
+  }, [streamUrl, state]);
+  useEffect(() => {
+    if (!streamUrl || !connected) return;
+    setState('connecting');
+    setAttempt((a) => a + 1);
+  }, [streamUrl, connected]);
+
+  const live = !!streamUrl && state === 'live';
+  const src = streamUrl ? `${streamUrl}${streamUrl.includes('?') ? '&' : '?'}attempt=${attempt}` : undefined;
+  const caption = !streamUrl
+    ? ' (drawn from the map, not a real camera)'
+    : live
+      ? ''
+      : state === 'connecting'
+        ? ' (looking for the webcam… showing the map view)'
+        : ' (no webcam stream, showing the map view)';
+
   return (
     <figure className="sketch-soft bg-card p-1.5 pb-0.5">
       <div className="relative aspect-video overflow-hidden bg-ink">
-        {streamUrl ? (
-          <img src={streamUrl} alt={`What ${BRAND.name} sees`} className="h-full w-full object-cover" />
-        ) : (
+        {!live && (
           <Canvas flat dpr={1} gl={{ antialias: false }}>
             <color attach="background" args={[COLORS.background]} />
             <fog attach="fog" args={[COLORS.background, 3, 12]} />
@@ -54,10 +84,20 @@ export function CameraFeed({ plan, streamUrl }: { plan: FloorPlan; streamUrl?: s
             <SceneContents plan={plan} interactive={false} />
           </Canvas>
         )}
+        {src && (
+          <img
+            key={attempt}
+            src={src}
+            alt={`What ${BRAND.name} sees`}
+            onLoad={() => setState('live')}
+            onError={() => setState('offline')}
+            className={`absolute inset-0 h-full w-full object-cover ${live ? '' : 'invisible'}`}
+          />
+        )}
         <div className="cam-scanlines pointer-events-none absolute inset-0" />
         <div className="pointer-events-none absolute left-1.5 top-1.5 flex items-center gap-1.5 rounded-sm bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-card">
           <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mail-red' : 'bg-ink-faint'}`} />
-          {connected ? 'REC' : 'OFF'}
+          {live ? 'LIVE' : connected ? 'REC' : 'OFF'}
         </div>
         <div className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-sm bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] text-card">
           <Clock />
@@ -65,7 +105,7 @@ export function CameraFeed({ plan, streamUrl }: { plan: FloorPlan; streamUrl?: s
       </div>
       <figcaption className="font-hand text-lg leading-7 text-ink">
         {BRAND.short}-cam
-        {!streamUrl && <span className="text-ink-faint"> (drawn from the map, not a real camera)</span>}
+        {caption && <span className="text-ink-faint">{caption}</span>}
       </figcaption>
     </figure>
   );

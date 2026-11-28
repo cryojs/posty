@@ -4,18 +4,24 @@
 It speaks the same topics, services and action as software/slam/hotelbot_slam's
 robot.launch.py (see src/robot/RosbridgeRobotClient.ts): motors start off and
 must be turned on, remote control drives it, Nav2 goals drive it in a straight
-line, and /initialpose moves it. No walls, no lidar.
+line, and /initialpose moves it. No walls, no lidar. It also serves a test-card
+webcam stream where web_video_server would (http://localhost:8080/stream), so
+the camera tab can be checked too (needs Pillow; skipped without it).
 
-    pip install websockets
-    python3 tools/fake_rosbridge.py            # ws://localhost:9090
+    pip install websockets pillow
+    python3 tools/fake_rosbridge.py            # ws://localhost:9090, camera on :8080
     npm run dev, then open http://localhost:5173/control?robot=ws://localhost:9090
 """
 
 import argparse
 import asyncio
+import importlib.util
+import io
 import json
 import math
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import websockets
 
@@ -140,11 +146,63 @@ async def serve(ws, robot):
         tick.cancel()
 
 
+def camera_frame(robot):
+    """A test card: what the robot is doing, so you can tell the stream is live."""
+    from PIL import Image, ImageDraw
+    img = Image.new('RGB', (640, 360), (40, 52, 80))
+    d = ImageDraw.Draw(img)
+    t = time.time()
+    for i in range(8):  # moving stripes
+        x = int((t * 120 + i * 90) % 720) - 40
+        d.rectangle([x, 300, x + 40, 360], fill=(214, 69, 52) if i % 2 else (251, 247, 238))
+    d.text((24, 24), 'FAKE POSTY-CAM', fill=(255, 227, 110))
+    d.text((24, 60), time.strftime('%H:%M:%S'), fill=(251, 247, 238))
+    d.text((24, 96), f'x {robot.x:.2f}  y {robot.y:.2f}  speed {robot.v:.2f} m/s', fill=(251, 247, 238))
+    d.text((24, 132), 'motors ' + ('ON' if robot.armed else 'off'), fill=(251, 247, 238))
+    out = io.BytesIO()
+    img.save(out, 'JPEG', quality=70)
+    return out.getvalue()
+
+
+def serve_camera(robot, port):
+    if importlib.util.find_spec('PIL') is None:
+        print('no Pillow: skipping the fake camera stream (pip install pillow)', flush=True)
+        return
+
+    class Stream(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_GET(self):
+            if not self.path.startswith('/stream'):
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'multipart/x-mixed-replace;boundary=frame')
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            try:
+                while True:
+                    jpeg = camera_frame(robot)
+                    self.wfile.write(b'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: '
+                                     + str(len(jpeg)).encode() + b'\r\n\r\n' + jpeg + b'\r\n')
+                    time.sleep(1 / 10)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    server = ThreadingHTTPServer(('localhost', port), Stream)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print(f'fake camera on http://localhost:{port}/stream?topic=/image_raw', flush=True)
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--port', type=int, default=9090)
+    parser.add_argument('--camera-port', type=int, default=8080, help='0 turns the fake camera off')
     args = parser.parse_args()
     robot = FakeRobot()
+    if args.camera_port:
+        serve_camera(robot, args.camera_port)
 
     async def physics():
         while True:
