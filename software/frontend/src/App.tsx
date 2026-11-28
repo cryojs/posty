@@ -1,0 +1,31 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { RequireAuth } from './auth';
+import { Build } from './pages/Build';
+import { ControlRoom } from './pages/ControlRoom';
+import { Home } from './pages/Home';
+import { HowItWorks } from './pages/HowItWorks';
+import { Login } from './pages/Login';
+
+export function App() {
+  return (
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/how" element={<HowItWorks />} />
+        <Route path="/build" element={<Build />} />
+        {/* key forces a fresh robot client when switching between demo and control */}
+        <Route path="/demo" element={<ControlRoom key="demo" demo />} />
+        <Route
+          path="/control"
+          element={
+            <RequireAuth>
+              <ControlRoom key="control" demo={false} />
+            </RequireAuth>
+          }
+        />
+        <Route path="/login" element={<Login />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}

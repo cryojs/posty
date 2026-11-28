@@ -1,0 +1,311 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+  --font-hand: 'Caveat', 'Comic Sans MS', cursive;
+  --font-mono: 'Courier Prime', 'Courier New', ui-monospace, monospace;
+
+  --color-paper: #f3ecdf;
+  --color-paper-2: #ebe1cf;
+  --color-card: #fbf7ee;
+  --color-ink: #1f2a44;
+  --color-ink-soft: #55607a;
+  --color-ink-faint: #8a8f9c;
+  --color-mail-red: #d64534;
+  --color-mail-blue: #2f5aa8;
+  --color-kraft: #c89f6d;
+  --color-stamp-green: #3f7d4e;
+  --color-marker: #ffe36e;
+}
+
+html,
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  color-scheme: light;
+}
+
+/* paper grain */
+:root {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .28 0 0 0 0 .2 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+body,
+.paper-bg {
+  background-color: var(--color-paper);
+  background-image: var(--grain);
+}
+
+::selection {
+  background: var(--color-marker);
+}
+
+@layer components {
+  /* hand-drawn box: wobbly radius + ink border */
+  .sketch {
+    border: 2px solid var(--color-ink);
+    border-radius: 255px 12px 225px 14px / 14px 225px 12px 255px;
+  }
+  .sketch-soft {
+    border: 1.5px solid color-mix(in oklab, var(--color-ink) 35%, transparent);
+    border-radius: 12px 225px 14px 255px / 255px 14px 225px 12px;
+  }
+  /* chunky offset shadow, like a cut-out card */
+  .lift {
+    box-shadow: 4px 5px 0 var(--color-ink);
+  }
+  .lift-sm {
+    box-shadow: 2px 3px 0 var(--color-ink);
+  }
+
+  /* airmail envelope edge */
+  .airmail {
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--color-mail-red) 0 14px,
+      var(--color-card) 14px 22px,
+      var(--color-mail-blue) 22px 36px,
+      var(--color-card) 36px 44px
+    );
+  }
+
+  /* postage-stamp perforated edge */
+  .stamp {
+    background: var(--color-card);
+    padding: 6px;
+    /* solid middle + a row of circles round the edge = scalloped stamp */
+    -webkit-mask:
+      conic-gradient(#000 0 0) content-box,
+      radial-gradient(farthest-side, #000 96%, #0000) 0 0 / 12px 12px round;
+    mask:
+      conic-gradient(#000 0 0) content-box,
+      radial-gradient(farthest-side, #000 96%, #0000) 0 0 / 12px 12px round;
+  }
+
+  /* strip of masking tape */
+  .tape {
+    position: absolute;
+    width: 84px;
+    height: 22px;
+    background: color-mix(in oklab, #e9dcb6 85%, transparent);
+    box-shadow: 0 1px 1px rgb(0 0 0 / 0.08);
+    clip-path: polygon(3% 0, 97% 4%, 100% 50%, 96% 100%, 2% 96%, 0 45%);
+  }
+
+  /* marker highlight behind text */
+  .marker {
+    background: linear-gradient(
+      100deg,
+      transparent 2%,
+      var(--color-marker) 4%,
+      color-mix(in oklab, var(--color-marker) 80%, transparent) 94%,
+      transparent 97%
+    );
+    padding: 0 0.15em;
+    margin: 0 -0.05em;
+    box-decoration-break: clone;
+  }
+
+  /* notebook paper: ruled lines + red margin */
+  .ruled {
+    background-color: var(--color-card);
+    background-image:
+      linear-gradient(90deg, transparent 46px, #e7a59c 46px 48px, transparent 48px),
+      repeating-linear-gradient(transparent 0 31px, #c9d6e8 31px 32px);
+  }
+
+  .btn-stamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    border: 2px solid var(--color-ink);
+    border-radius: 10px 14px 9px 13px;
+    background: var(--color-mail-red);
+    color: var(--color-card);
+    font-weight: 700;
+    box-shadow: 3px 4px 0 var(--color-ink);
+    transition:
+      transform 0.12s,
+      box-shadow 0.12s;
+  }
+  .btn-stamp:hover:not(:disabled) {
+    transform: translate(-1px, -2px) rotate(-1deg);
+    box-shadow: 4px 6px 0 var(--color-ink);
+  }
+  .btn-stamp:active:not(:disabled) {
+    transform: translate(2px, 3px);
+    box-shadow: 0 0 0 var(--color-ink);
+  }
+  .btn-stamp:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .btn-paper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    border: 2px solid var(--color-ink);
+    border-radius: 13px 9px 14px 10px;
+    background: var(--color-card);
+    color: var(--color-ink);
+    font-weight: 600;
+    box-shadow: 2px 3px 0 var(--color-ink);
+    transition:
+      transform 0.12s,
+      box-shadow 0.12s;
+  }
+  .btn-paper:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 4px 0 var(--color-ink);
+  }
+  .btn-paper:active:not(:disabled) {
+    transform: translate(2px, 3px);
+    box-shadow: 0 0 0 var(--color-ink);
+  }
+  .btn-paper:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+/* faint CRT lines over the camera feed */
+.cam-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.04) 0px,
+    rgba(255, 255, 255, 0.04) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- launch animation ---------- */
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes stamp-slam {
+  0% {
+    transform: translate(-50%, -50%) scale(2.6) rotate(-28deg);
+    opacity: 0;
+  }
+  60% {
+    transform: translate(-50%, -50%) scale(0.92) rotate(-12deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1) rotate(-14deg);
+    opacity: 0.9;
+  }
+}
+@keyframes roll-in {
+  from {
+    transform: translateX(-60vw);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes roll-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(70vw);
+  }
+}
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes wheel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes curtain-up {
+  to {
+    transform: translateY(-104%);
+  }
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+.wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wheel-spin 0.5s linear infinite;
+}
+.bob {
+  animation: bob 0.35s ease-in-out infinite;
+}
+.wiggle {
+  animation: wiggle 2.4s ease-in-out infinite;
+}
+.fade-up {
+  animation: fade-up 0.5s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- how-it-works diagram ---------- */
+@keyframes travel-x {
+  from {
+    left: -4px;
+  }
+  to {
+    left: calc(100% - 20px);
+  }
+}
+@keyframes travel-y {
+  from {
+    top: -4px;
+  }
+  to {
+    top: calc(100% - 14px);
+  }
+}
+@keyframes dash-flow {
+  to {
+    background-position: 24px 0;
+  }
+}
+.travel-x {
+  animation: travel-x 2.6s ease-in-out infinite;
+}
+.travel-y {
+  animation: travel-y 2.6s ease-in-out infinite;
+}
