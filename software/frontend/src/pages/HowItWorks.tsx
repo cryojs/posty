@@ -51,7 +51,7 @@ const ZONES: Zone[] = [
     tint: 'bg-[#fff6d6]',
     parts: [
       { name: 'Control room', does: '3D map, click-to-send, live stats', icon: 'screen', status: 'built' },
-      { name: 'Voice (VoiceOS)', does: 'say it, posty drives, the screen shows what it heard', icon: 'mic', status: 'built' },
+      { name: 'Voice (VoiceOS)', does: 'say it or point and say “go there”, posty drives, the screen shows what it heard', icon: 'mic', status: 'built' },
       { name: 'Robot client', does: 'same code talks to sim or robot', icon: 'plug', status: 'built' },
       { name: 'Simulator', does: 'pretend robot for the demo', icon: 'sim', status: 'built' },
     ],

@@ -89,6 +89,7 @@ export function SceneContents({ plan, interactive = true }: { plan: FloorPlan; i
         receiveShadow
         onClick={interactive ? onFloorClick : undefined}
         onDoubleClick={interactive ? () => void useRobot.getState().sendPending() : undefined}
+        onPointerMove={interactive ? (e) => useRobot.getState().setPointer(fromScene(e.point.x, e.point.z)) : undefined}
         onPointerOver={interactive ? () => (document.body.style.cursor = 'crosshair') : undefined}
         onPointerOut={interactive ? () => (document.body.style.cursor = '') : undefined}
       >

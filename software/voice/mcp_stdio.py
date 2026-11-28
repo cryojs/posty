@@ -20,16 +20,21 @@ EXPECTED = (ValueError, RuntimeError, ConnectionError, TimeoutError)  # problems
 class Tool:
     def __init__(self, name, description, handler, params=None, read_only=False):
         self.name, self.description, self.handler = name, description, handler
-        self.params = params or {}  # name -> description; all strings, all required
+        # name -> description (a required string), or a JSON Schema dict ("optional": True to leave it out)
+        self.params = params or {}
         self.read_only = read_only
 
     def schema(self):
+        props, required = {}, []
+        for p, d in self.params.items():
+            spec = {'type': 'string', 'description': d} if isinstance(d, str) else dict(d)
+            if not spec.pop('optional', False):
+                required.append(p)
+            props[p] = spec
         return {
             'name': self.name,
             'description': self.description,
-            'inputSchema': {'type': 'object',
-                            'properties': {p: {'type': 'string', 'description': d} for p, d in self.params.items()},
-                            'required': list(self.params)},
+            'inputSchema': {'type': 'object', 'properties': props, 'required': required},
             'annotations': {'readOnlyHint': self.read_only, 'destructiveHint': False},
         }
 
