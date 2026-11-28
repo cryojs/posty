@@ -2,8 +2,8 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useStat
 import { BRAND } from '../../brand';
 import { POINTING_MS, resolveTarget } from '../../robot/context';
 import { useRobot } from '../../robot/store';
-import { heardText, understand, VOICEOS_FRESH_MS, type VoiceCommand, type VoiceTool } from '../../robot/voice';
-import { MicIcon } from '../icons';
+import { heardText, understand, VOICEOS_FRESH_MS, type VoiceCommand } from '../../robot/voice';
+import { MicIcon, SendIcon, SpeakerIcon } from '../icons';
 
 /** how long the "heard" banner stays over the map */
 const BANNER_MS = 7000;
@@ -45,7 +45,6 @@ export function VoiceBanner() {
             <MicIcon className="text-[14px]" />
           </span>
           {BRAND.short} heard · {viaText(shown)}
-          {shown.pointed && <span className="rounded-sm bg-mail-blue px-1 text-card">{shown.pointed === 'picked' ? 'picked on map' : 'pointed on map'}</span>}
         </p>
         <p className="mt-1 font-hand text-3xl leading-tight text-ink">“{heardText(shown)}”</p>
         <p className={`mt-0.5 text-sm leading-snug ${shown.ok ? 'text-ink-soft' : 'text-mail-red'}`}>
@@ -91,28 +90,25 @@ export function PointerHint() {
   );
 }
 
-/** Is VoiceOS running software/voice and talking to this robot? (/web/voiceos heartbeats) */
-export function VoiceOsStatus() {
+/** A dot and a word: is VoiceOS running software/voice and talking to this robot? (/web/voiceos heartbeats) */
+function VoiceOsDot() {
   const presence = useRobot((s) => s.voiceos);
   const simulated = useRobot((s) => !!s.client?.isSimulated);
   const now = useNow(2000);
   const live = !!presence?.online && now - presence.seenAt < VOICEOS_FRESH_MS;
-  const text = simulated ? 'VoiceOS: on the real robot' : live ? 'VoiceOS connected' : 'VoiceOS not connected';
   return (
     <span
       title={
         live
-          ? `VoiceOS is running ${BRAND.short}'s voice tools: ${presence!.tools.join(', ')}`
+          ? `VoiceOS is connected: ${presence!.tools.join(', ')}`
           : simulated
-            ? 'On the real robot, VoiceOS drives it. Here, use the talk box.'
-            : 'Start VoiceOS with the Posty app (software/voice/README.md)'
+            ? 'VoiceOS drives the real robot; here, talk below'
+            : 'VoiceOS isn’t running the Posty app (software/voice/README.md)'
       }
-      className={`inline-flex items-center gap-1.5 rounded-full border-[1.5px] px-2 py-px font-mono text-[10px] font-bold uppercase tracking-wider ${
-        live ? 'border-stamp-green text-stamp-green' : 'border-ink/30 text-ink-faint'
-      }`}
+      className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider ${live ? 'text-stamp-green' : 'text-ink-faint'}`}
     >
-      <span className={`h-2 w-2 rounded-full ${live ? 'animate-pulse bg-stamp-green' : 'bg-ink/25'}`} />
-      {text}
+      <span className={`h-1.5 w-1.5 rounded-full ${live ? 'animate-pulse bg-stamp-green' : 'bg-ink/25'}`} />
+      VoiceOS
     </span>
   );
 }
@@ -211,23 +207,9 @@ function useMicrophone(onHeard: (text: string) => void) {
   return { listening, interim, problem, start, stop };
 }
 
-/** Example phrases, one per tool, including the ones that use what you're pointing at. */
-const EXAMPLES: { label: string; tool: VoiceTool; said?: string }[] = [
-  { label: `“take this to room B”`, tool: 'deliver_to', said: 'room B' },
-  { label: `“go there” (point at the map)`, tool: 'send_posty_there' },
-  { label: `“what am I pointing at?”`, tool: 'what_am_i_pointing_at' },
-  { label: `“send it”`, tool: 'send_posty_there', said: 'picked' },
-  { label: `“where's ${BRAND.short}?”`, tool: 'where_is_posty' },
-  { label: `“${BRAND.short}, stop!”`, tool: 'stop_posty' },
-  { label: `“go home”`, tool: 'send_posty_home' },
-  { label: `“where can it go?”`, tool: 'list_destinations' },
-];
-
-/** Talk to Posty right here: the mic, a text box, and example buttons. Same tools as VoiceOS. */
-function TalkToPosty() {
+/** Mic + text in one bar. What you say or type goes through the same tools VoiceOS uses. */
+function Composer() {
   const tryVoice = useRobot((s) => s.tryVoice);
-  const speak = useRobot((s) => s.speak);
-  const setSpeak = useRobot((s) => s.setSpeak);
   const [text, setText] = useState('');
   const say = useCallback(
     (sentence: string) => {
@@ -244,98 +226,100 @@ function TalkToPosty() {
     setText('');
   };
   return (
-    <div className="space-y-2 rounded-[7px_10px_6px_9px] border-[1.5px] border-dashed border-ink/40 p-2.5">
-      <div className="flex items-center gap-2">
-        <button
-          onPointerDown={(e) => {
-            e.preventDefault();
-            if (mic.listening) mic.stop();
-            else mic.start();
-          }}
-          aria-pressed={mic.listening}
-          title="Click to talk, or hold V"
-          className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-ink shadow-[2px_2px_0_var(--color-ink)] ${
-            mic.listening ? 'animate-pulse bg-mail-red text-card' : 'bg-marker text-ink hover:-translate-y-px'
-          }`}
-        >
-          <MicIcon className="text-[18px]" />
+    <form onSubmit={submit} className="flex items-center gap-1.5 border-t-[1.5px] border-dashed border-ink/20 p-1.5">
+      <button
+        type="button"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          if (mic.listening) mic.stop();
+          else mic.start();
+        }}
+        aria-pressed={mic.listening}
+        aria-label={mic.listening ? 'Stop listening' : 'Talk'}
+        title="Talk (or hold V)"
+        className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors ${
+          mic.listening ? 'animate-pulse bg-mail-red text-card' : 'bg-marker text-ink hover:bg-ink hover:text-marker'
+        }`}
+      >
+        <MicIcon className="text-[16px]" />
+      </button>
+      <input
+        value={mic.listening ? mic.interim : text}
+        readOnly={mic.listening}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={mic.listening ? 'listening…' : (mic.problem ?? 'say or type… hold V to talk')}
+        aria-label={`Say something to ${BRAND.short}`}
+        className={`min-w-0 flex-1 bg-transparent px-1 text-sm text-ink outline-none ${mic.problem && !mic.listening ? 'placeholder:text-mail-red' : 'placeholder:text-ink-faint'}`}
+      />
+      {text.trim() && !mic.listening && (
+        <button type="submit" aria-label="Send" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink text-card hover:-translate-y-px">
+          <SendIcon className="text-[15px]" />
         </button>
-        <p className="min-w-0 flex-1 text-xs leading-snug text-ink-soft">
-          {mic.listening ? (
-            <span className="font-hand text-lg text-ink">{mic.interim || 'listening…'}</span>
-          ) : mic.problem ? (
-            <span className="text-mail-red">{mic.problem}</span>
-          ) : (
-            <>
-              Talk to {BRAND.short}: click the mic or <b>hold V</b>. Point at the map and say “go there”. Or use VoiceOS (hold{' '}
-              <kbd className="font-mono">Ctrl+Alt</kbd>).
-            </>
-          )}
-        </p>
-        <label className="flex shrink-0 cursor-pointer items-center gap-1 text-[11px] text-ink-soft" title={`${BRAND.short} reads its replies out loud`}>
-          <input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} className="h-3 w-3 accent-mail-blue" />
-          voice
-        </label>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        {EXAMPLES.map((x) => (
-          <button
-            key={x.label}
-            onClick={() => void tryVoice(x.tool, x.said)}
-            className="rounded-[7px_10px_6px_9px] border-[1.5px] border-ink bg-card px-2 py-0.5 text-xs font-semibold text-ink hover:bg-marker"
-          >
-            {x.label}
-          </button>
-        ))}
-      </div>
-      <form onSubmit={submit} className="flex gap-1.5">
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={`type it: “${BRAND.short}, take this there”`}
-          aria-label={`Say something to ${BRAND.short}`}
-          className="min-w-0 flex-1 rounded-[6px_9px_7px_8px] border-[1.5px] border-ink bg-card px-2 py-1 text-sm text-ink placeholder:text-ink-faint"
-        />
-        <button type="submit" className="rounded-[7px_10px_6px_9px] border-2 border-ink bg-ink px-2.5 text-sm font-semibold text-card hover:-translate-y-px">
-          say it
-        </button>
-      </form>
-    </div>
+      )}
+    </form>
   );
 }
 
-/** The voice tab: talk to Posty, and what people asked by voice and what the robot said back, newest first. */
+/** Read replies aloud, or not. */
+function SpeakToggle() {
+  const speak = useRobot((s) => s.speak);
+  const setSpeak = useRobot((s) => s.setSpeak);
+  return (
+    <button
+      onClick={() => setSpeak(!speak)}
+      aria-pressed={speak}
+      title={speak ? `${BRAND.short} reads replies aloud` : 'Replies are silent'}
+      className={`text-[15px] ${speak ? 'text-ink-soft hover:text-ink' : 'text-ink-faint hover:text-ink-soft'}`}
+    >
+      <SpeakerIcon muted={!speak} />
+    </button>
+  );
+}
+
+/** The voice tab: a conversation with Posty (from here or VoiceOS), and a bar to talk. */
 export function VoicePanel({ title }: { title: ReactNode }) {
   const voice = useRobot((s) => s.voice);
+  const list = useRef<HTMLOListElement>(null);
+  // oldest at the top, like a chat; keep the newest in view
+  const thread = [...voice].reverse();
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' });
+  }, [voice.length]);
   return (
     <section className="space-y-2">
-      {title}
-      <VoiceOsStatus />
-      <TalkToPosty />
-      <ol className="sketch-soft max-h-72 min-h-24 overflow-y-auto bg-card py-1">
-        {voice.length === 0 && (
-          <li className="px-3 py-2 font-hand text-lg leading-snug text-ink-faint">
-            nothing said yet… point at a room and say “{BRAND.short}, go there”
-          </li>
-        )}
-        {voice.map((c) => (
-          <li key={c.id} className="flex items-start gap-2.5 border-b border-dashed border-ink/10 px-2.5 py-1.5 last:border-b-0">
-            <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-marker text-ink">
-              <MicIcon className="text-[14px]" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-hand text-xl leading-tight text-ink">“{heardText(c)}”</span>
-              <span className={`block text-[13px] leading-snug ${c.ok ? 'text-ink-soft' : 'text-mail-red'}`}>
-                {BRAND.short}: {c.reply}
-              </span>
-            </span>
-            <span className="flex shrink-0 flex-col items-end gap-0.5">
-              <time className="font-mono text-[10px] tabular-nums text-ink-faint">{fmtTime(c.time)}</time>
-              <span className="font-mono text-[9px] uppercase tracking-wider text-ink-faint">{c.via === 'control-room' ? 'here' : 'VoiceOS'}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
+      <div className="flex items-center justify-between gap-2">
+        {title}
+        <span className="flex items-center gap-3">
+          <VoiceOsDot />
+          <SpeakToggle />
+        </span>
+      </div>
+      <div className="overflow-hidden rounded-[9px_12px_8px_11px] border-[1.5px] border-ink/35 bg-card">
+        <ol ref={list} className="max-h-72 min-h-28 space-y-2.5 overflow-y-auto px-2.5 py-2.5">
+          {thread.length === 0 && (
+            <li className="py-4 text-center font-hand text-lg leading-snug text-ink-faint">point at a room and say “go there”</li>
+          )}
+          {thread.map((c) => (
+            <li key={c.id} className="space-y-1">
+              <p className="ml-auto w-fit max-w-[85%] rounded-[12px_12px_3px_12px] bg-marker px-2.5 py-0.5 font-hand text-lg leading-snug text-ink">
+                {heardText(c)}
+              </p>
+              <p
+                className={`w-fit max-w-[85%] rounded-[12px_12px_12px_3px] px-2.5 py-1 text-[13px] leading-snug ${
+                  c.ok ? 'bg-paper-2 text-ink' : 'bg-mail-red/10 text-mail-red'
+                }`}
+              >
+                {c.reply}
+                <time className="ml-2 font-mono text-[9px] tabular-nums text-ink-faint" title={c.via === 'control-room' ? 'said here' : 'via VoiceOS'}>
+                  {fmtTime(c.time)}
+                  {c.via !== 'control-room' && ' · VoiceOS'}
+                </time>
+              </p>
+            </li>
+          ))}
+        </ol>
+        <Composer />
+      </div>
     </section>
   );
 }
