@@ -4,6 +4,7 @@ import { type CSSProperties, type MutableRefObject, createContext, useContext, u
 import * as THREE from 'three';
 import { RobotModel } from '../map/RobotModel';
 import { useParallax, usePrefersReducedMotion } from '../globe/Space';
+import { LEAVE_TIME } from '../home/HomeScene';
 import { PAPER, PAPER_SHADE, WARM, busSideTexture, faceTextures, glowTexture, paperTexture, roadTexture } from './cityTextures';
 import {
   BLOCK_EDGE,
@@ -859,11 +860,31 @@ function Birds() {
 
 const TARGET = new THREE.Vector3(0, 3, 0);
 
-function CameraRig({ still }: { still: boolean }) {
+/**
+ * The camera drifts slowly round the model and leans with the pointer. On Order
+ * (`leaving`) it lets go and pulls up and away, faster and faster, tipping to look
+ * straight down at the crossroads: the same move as the old town's, so the Order
+ * transition's paper map (LandingGlobe) takes over at the same speed.
+ */
+function CameraRig({ still, leaving }: { still: boolean; leaving: boolean }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   const parallax = useParallax(still);
+  const from = useRef<{ pos: THREE.Vector3; t0: number } | null>(null);
   useFrame((state) => {
+    if (leaving) {
+      from.current ??= { pos: camera.position.clone(), t0: state.clock.elapsedTime };
+      const p = Math.min(1, (state.clock.elapsedTime - from.current.t0) / LEAVE_TIME);
+      const e = p * p;
+      const f = from.current.pos;
+      const height = f.y * (220 / f.y) ** e;
+      // swing in over the crossroads as it rises, so the view tips to straight down
+      const k = 1 - Math.min(1, p * 1.1) ** 2 * (3 - 2 * Math.min(1, p * 1.1));
+      camera.position.set(f.x * k * (height / f.y) ** 0.3, height, f.z * k * (height / f.y) ** 0.3 + 0.001);
+      camera.lookAt(0, 0, 0);
+      return;
+    }
+    from.current = null;
     const t = still ? 0 : state.clock.elapsedTime;
     // a slow drift round the model, nudged by the pointer
     const az = 0.55 + Math.sin(t * 0.04) * 0.12 + parallax.current.x * 0.12;
@@ -879,7 +900,7 @@ function CameraRig({ still }: { still: boolean }) {
 /** A warm grey backdrop, like the photo's studio paper. */
 export const CITY_BACKGROUND = 'radial-gradient(ellipse 110% 85% at 50% 35%, #77736e 0%, #5b5854 55%, #43413e 100%)';
 
-function City({ still }: { still: boolean }) {
+function City({ still, leaving }: { still: boolean; leaving: boolean }) {
   const initial = useMemo(makeSim, []);
   const sim = useRef<Sim>(initial);
   sim.current.still = still;
@@ -897,7 +918,7 @@ function City({ still }: { still: boolean }) {
   return (
     <SimContext.Provider value={sim}>
       <Simulation />
-      <CameraRig still={still} />
+      <CameraRig still={still} leaving={leaving} />
       <Ground />
       {plan.map((s) => (
         <Building key={s.seed} s={s} />
@@ -945,18 +966,23 @@ function City({ still }: { still: boolean }) {
   );
 }
 
-export type PaperCitySceneProps = { className?: string; style?: CSSProperties };
+export type PaperCitySceneProps = {
+  className?: string;
+  style?: CSSProperties;
+  /** Order pressed: the camera pulls up and away (see CameraRig). */
+  leaving?: boolean;
+};
 
 /**
  * The living paper city, ready to drop into a sized, positioned container
  * (e.g. `absolute inset-0`) with UI laid on top.
  */
-export function PaperCityScene({ className, style }: PaperCitySceneProps) {
+export function PaperCityScene({ className, style, leaving = false }: PaperCitySceneProps) {
   const reduced = usePrefersReducedMotion();
   return (
     <div className={className} style={{ background: CITY_BACKGROUND, ...style }}>
-      <Canvas shadows dpr={[1, 2]} camera={{ fov: 30, near: 1, far: 300, position: [30, 35, 40] }}>
-        <fog attach="fog" args={['#5b5854', 70, 130]} />
+      <Canvas shadows dpr={[1, 2]} camera={{ fov: 30, near: 1, far: 700, position: [30, 35, 40] }}>
+        <fog attach="fog" args={['#5b5854', leaving ? 300 : 70, leaving ? 700 : 130]} />
         <hemisphereLight args={['#fffaf2', '#a39d94', 2.4]} />
         <directionalLight
           position={[-22, 34, -8]}
@@ -973,7 +999,7 @@ export function PaperCityScene({ className, style }: PaperCitySceneProps) {
           shadow-camera-near={1}
           shadow-camera-far={120}
         />
-        <City still={reduced} />
+        <City still={reduced} leaving={leaving} />
       </Canvas>
     </div>
   );

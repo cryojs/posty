@@ -6,6 +6,8 @@
   --font-mono: 'Courier Prime', 'Courier New', ui-monospace, monospace;
   /* chunky, rounded papercraft lettering (home page) */
   --font-paper: 'Fredoka', 'Bricolage Grotesque', ui-rounded, system-ui, sans-serif;
+  /* a quiet serif for the home page headline, like letters cut from stationery */
+  --font-cut: 'Fraunces', Georgia, 'Times New Roman', serif;
 
   --color-paper: #f3ecdf;
   --color-paper-2: #ebe1cf;
@@ -417,4 +419,19 @@ body,
   .paper-in {
     animation: none;
   }
+}
+
+/* Lettering cut from dark card: a quiet serif in ink, with a pale cut edge and a soft
+   shadow on the paper underneath. */
+.paper-cut {
+  font-family: var(--font-cut);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.7),
+    0 3px 6px rgba(31, 42, 68, 0.18);
+}
+.paper-cut > span {
+  display: inline-block;
 }
