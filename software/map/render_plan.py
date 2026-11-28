@@ -185,7 +185,7 @@ def poster(grid, dests, scale=3):
         return m_side + (px - FRAME_X0 + 0.5) * scale, m_top + (py - FRAME_Y0 + 0.5) * scale
 
     d.text((m_side, 40), "ENG lower ground floor", fill=WALL, font=font(46, True))
-    d.text((m_side, 98), "George Vari Engineering & Computing Centre · 245 Church St · Pidge's delivery map",
+    d.text((m_side, 98), "George Vari Engineering & Computing Centre · 245 Church St · Posty Bot's delivery map",
            fill=SOFT, font=font(20))
     d.text((W - m_side, 60), "MUTUAL ST", fill=SOFT, font=font(22, True), anchor="rm")
     d.text((W - m_side, 92), "(east)", fill=SOFT, font=font(16), anchor="rm")

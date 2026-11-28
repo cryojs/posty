@@ -309,3 +309,19 @@ body,
 .travel-y {
   animation: travel-y 2.6s ease-in-out infinite;
 }
+
+/* home loading card: a parcel hopping */
+@keyframes parcel-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(3deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[parcel-bob_1\.1s_ease-in-out_infinite\] {
+    animation: none;
+  }
+}

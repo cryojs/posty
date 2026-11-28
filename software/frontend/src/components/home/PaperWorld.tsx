@@ -1,13 +1,13 @@
 import { Billboard } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { COLORS } from '../map/coords';
+import { GROUND } from './textures';
 import {
   type Cutout,
   ROOFS,
   WALLS,
-  banner,
   cloud,
   hills,
   house,
@@ -21,6 +21,11 @@ import {
 
 /* The home scene's set dressing, all flat paper cutouts standing on the
    ground and turning to face the camera, like a pop-up book. */
+
+/** a point on the ground at radius r, angle a (radians) */
+function polar(r: number, a: number): [number, number, number] {
+  return [Math.cos(a) * r, 0, Math.sin(a) * r];
+}
 
 function rand(i: number) {
   const x = Math.sin(i * 91.7 + 13.3) * 43758.5453;
@@ -63,7 +68,6 @@ function Standee({
   sway = 0.025,
   seed = 0,
   shadow = true,
-  foldWhenBlocking = false,
 }: {
   c: Cutout;
   width: number;
@@ -71,25 +75,12 @@ function Standee({
   sway?: number;
   seed?: number;
   shadow?: boolean;
-  /** fold flat (like a pop-up page) when standing between the camera and the robot */
-  foldWhenBlocking?: boolean;
 }) {
   const g = useRef<THREE.Group>(null);
-  const fold = useRef(0);
-  const camera = useThree((st) => st.camera);
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock }) => {
     const o = g.current;
     if (!o) return;
     o.rotation.z = Math.sin(clock.elapsedTime * 0.9 + seed) * sway;
-    if (foldWhenBlocking) {
-      // same side of the robot as the camera, and roughly in line with it?
-      const pr = Math.hypot(position[0], position[2]);
-      const cr = Math.hypot(camera.position.x, camera.position.z);
-      const dot = (position[0] * camera.position.x + position[2] * camera.position.z) / (pr * cr || 1);
-      const target = dot > 0.8 ? 1 : 0;
-      fold.current += (target - fold.current) * Math.min(1, dt * 6);
-      o.rotation.x = -fold.current * Math.PI * 0.47; // tip over, away from the camera
-    }
   });
   return (
     <group position={position}>
@@ -154,57 +145,31 @@ function Pigeon({ frames, seed }: { frames: [Cutout, Cutout]; seed: number }) {
   );
 }
 
-/** Mail plane towing a banner on a string. */
-function MailPlane({ planeC, bannerC }: { planeC: Cutout; bannerC: Cutout }) {
+/** Little mail plane looping slowly over the town. */
+function MailPlane({ planeC }: { planeC: Cutout }) {
   const p = useRef<THREE.Group>(null);
-  const b = useRef<THREE.Group>(null);
   const pm = useRef<THREE.Mesh>(null);
   const flipFor = useScreenFlip();
   const vel = useMemo(() => new THREE.Vector3(), []);
-  const line = useMemo(() => {
-    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-    return new THREE.Line(geo, new THREE.LineBasicMaterial({ color: COLORS.ink }));
-  }, []);
   const R = 10;
   const PW = 1.5;
-  const BW = 2.6;
-  const gap = PW * 0.45 + BW * 0.5 + 0.5;
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime * 0.09 + 2;
-    const y = 3.6 + Math.sin(t * 4) * 0.2;
-    const pos = new THREE.Vector3(Math.cos(t) * R, y, Math.sin(t) * R);
+    p.current?.position.set(Math.cos(t) * R, 3.6 + Math.sin(t * 4) * 0.2, Math.sin(t) * R);
     vel.set(-Math.sin(t), 0, Math.cos(t));
-    const back = pos.clone().addScaledVector(vel, -gap);
-    back.y -= 0.12;
-    p.current?.position.copy(pos);
-    b.current?.position.copy(back);
     if (pm.current) pm.current.scale.x = flipFor(vel);
-    const tail = pos.clone().addScaledVector(vel, -PW * 0.42);
-    const head = back.clone().addScaledVector(vel, BW * 0.48);
-    const arr = line.geometry.attributes.position as THREE.BufferAttribute;
-    arr.setXYZ(0, tail.x, tail.y, tail.z);
-    arr.setXYZ(1, head.x, head.y, head.z);
-    arr.needsUpdate = true;
   });
 
   return (
-    <>
-      <group ref={p}>
-        <Billboard>
-          <mesh ref={pm}>
-            <planeGeometry args={[PW, PW * planeC.aspect]} />
-            <meshBasicMaterial map={planeC.tex} transparent alphaTest={0.04} toneMapped={false} side={THREE.DoubleSide} />
-          </mesh>
-        </Billboard>
-      </group>
-      <group ref={b}>
-        <Billboard>
-          <CutoutMesh c={bannerC} width={BW} />
-        </Billboard>
-      </group>
-      <primitive object={line} />
-    </>
+    <group ref={p}>
+      <Billboard>
+        <mesh ref={pm}>
+          <planeGeometry args={[PW, PW * planeC.aspect]} />
+          <meshBasicMaterial map={planeC.tex} transparent alphaTest={0.04} toneMapped={false} side={THREE.DoubleSide} />
+        </mesh>
+      </Billboard>
+    </group>
   );
 }
 
@@ -236,7 +201,6 @@ interface Pieces {
   sun: Cutout;
   pigeon: [Cutout, Cutout];
   plane: Cutout;
-  banner: Cutout;
   postBox: Cutout;
   parcels: Cutout;
 }
@@ -250,24 +214,14 @@ function build(): Pieces {
     sun: sun(),
     pigeon: [pigeon(true), pigeon(false)],
     plane: plane(),
-    banner: banner('PIDGE POST ✉'),
     postBox: postBox(),
     parcels: parcels(),
   };
 }
 
 export function PaperWorld() {
-  const [pieces, setPieces] = useState<Pieces | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    // wait for the display font so canvas text (signs, banner) uses it
-    const ready = document.fonts?.ready ?? Promise.resolve();
-    ready.then(() => alive && setPieces(build()));
-    return () => {
-      alive = false;
-    };
-  }, []);
+  // HomeScene mounts this only after the fonts are loaded, so canvas text (shop signs) uses them
+  const pieces = useMemo(build, []);
 
   const layout = useMemo(() => {
     const houses = Array.from({ length: 18 }, (_, i) => {
@@ -277,19 +231,23 @@ export function PaperWorld() {
       const w = (2.2 + rand(i + 9) * 0.9) * ((i % 12) % 4 === 1 ? 0.65 : 1);
       return { i, x: Math.cos(a) * r, z: Math.sin(a) * r, w };
     });
-    const trees = Array.from({ length: 22 }, (_, i) => {
-      const a = rand(i + 200) * Math.PI * 2;
-      const r = 8 + rand(i + 300) * 5.5;
-      return { i, x: Math.cos(a) * r, z: Math.sin(a) * r, w: 0.9 + rand(i + 400) * 0.7 };
-    });
+    // trees in two belts, either side of the ring road, and never on a footpath
+    const onPath = (ang: number) =>
+      GROUND.spokes.some((sp) => Math.abs(Math.atan2(Math.sin(ang - sp), Math.cos(ang - sp))) < 0.16);
+    const trees: { i: number; x: number; z: number; w: number }[] = [];
+    for (let i = 0, n = 0; trees.length < 26 && n < 400; n++) {
+      const a = rand(n + 200) * Math.PI * 2;
+      const inner = n % 2 === 0;
+      const r = inner ? 7.4 + rand(n + 300) * 1.9 : GROUND.roadR + GROUND.roadW / 2 + 0.9 + rand(n + 300) * 2.6;
+      if (inner && onPath(a)) continue;
+      trees.push({ i: i++, x: Math.cos(a) * r, z: Math.sin(a) * r, w: 0.9 + rand(n + 400) * 0.7 });
+    }
     const hills = Array.from({ length: 10 }, (_, i) => {
       const a = (i / 10) * Math.PI * 2;
       return { i, x: Math.cos(a) * 25, z: Math.sin(a) * 25 };
     });
     return { houses, trees, hills };
   }, []);
-
-  if (!pieces) return null;
 
   return (
     <>
@@ -308,9 +266,10 @@ export function PaperWorld() {
         <Standee key={`tree${t.i}`} c={pieces.trees[t.i % pieces.trees.length]} width={t.w} position={[t.x, 0, t.z]} seed={t.i + 3} />
       ))}
 
-      {/* near: the post box and the parcel pile */}
-      <Standee c={pieces.postBox} width={0.75} position={[-2.2, 0, -1.2]} seed={1} sway={0.015} foldWhenBlocking />
-      <Standee c={pieces.parcels} width={1.2} position={[2.1, 0, -1.0]} seed={2} sway={0.015} foldWhenBlocking />
+      {/* the post box and the parcel pile, out past the camera's orbit (~5.7 m)
+          so they can never stand between the camera and the robot */}
+      <Standee c={pieces.postBox} width={0.8} position={polar(7.2, -2.0)} seed={1} sway={0.015} />
+      <Standee c={pieces.parcels} width={1.25} position={polar(7.0, -1.1)} seed={2} sway={0.015} />
 
       {/* sky */}
       {Array.from({ length: 8 }, (_, i) => (
@@ -319,7 +278,7 @@ export function PaperWorld() {
       {Array.from({ length: 4 }, (_, i) => (
         <Pigeon key={`p${i}`} frames={pieces.pigeon} seed={i + 1} />
       ))}
-      <MailPlane planeC={pieces.plane} bannerC={pieces.banner} />
+      <MailPlane planeC={pieces.plane} />
     </>
   );
 }

@@ -247,21 +247,53 @@ export function tree(variant: number, seed: number): Cutout {
 }
 
 export function cloud(variant: number): Cutout {
-  const sets: Array<Array<[number, number, number]>> = [
-    [[70, 92, 48], [140, 66, 60], [214, 86, 48], [258, 104, 30], [30, 108, 28]],
-    [[60, 80, 40], [118, 58, 50], [176, 76, 42]],
+  const sets: Array<{ w: number; base: number; puffs: Array<[number, number, number]> }> = [
+    { w: 300, base: 124, puffs: [[70, 92, 48], [140, 66, 60], [214, 86, 48], [258, 104, 30], [30, 108, 28]] },
+    { w: 230, base: 100, puffs: [[60, 80, 40], [118, 58, 50], [176, 76, 42]] },
   ];
-  const s = sets[variant % sets.length];
-  const w = variant % 2 ? 230 : 300;
+  const { w, base, puffs } = sets[variant % sets.length];
   return makeCutout(w, 140, (g) => {
-    blob(g, s, '#ffffff', 4);
-    g.fillStyle = '#ffffff';
-    g.fillRect(20, 100, w - 40, 32);
-    g.lineWidth = 4;
-    g.strokeStyle = INK;
+    // where the puffs meet the flat base line
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    for (const [cx, cy, r] of puffs) {
+      const dy = base - cy;
+      if (Math.abs(dy) >= r) continue;
+      const dx = Math.sqrt(r * r - dy * dy);
+      x0 = Math.min(x0, cx - dx);
+      x1 = Math.max(x1, cx + dx);
+    }
+    const lw = 4;
+    const shapes = (draw: (p: Path2D) => void) => {
+      for (const [cx, cy, r] of puffs) {
+        const p = new Path2D();
+        p.arc(cx, cy, r, 0, Math.PI * 2);
+        draw(p);
+      }
+      // a strip along the bottom fills the gaps between puffs, so the base is one straight edge
+      const strip = new Path2D();
+      strip.rect(x0, base - 22, x1 - x0, 22);
+      draw(strip);
+    };
+    g.save();
+    // cut everything off at the base so no arcs hang below it
     g.beginPath();
-    g.moveTo(22, 132);
-    g.lineTo(w - 22, 132);
+    g.rect(0, 0, w, base);
+    g.clip();
+    // union outline: stroke every shape, then fill every shape over the inner strokes
+    g.lineWidth = lw * 2;
+    g.strokeStyle = INK;
+    shapes((p) => g.stroke(p));
+    g.fillStyle = '#ffffff';
+    shapes((p) => g.fill(p));
+    g.restore();
+    // the flat base, drawn once, end to end
+    g.lineWidth = lw;
+    g.strokeStyle = INK;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(x0 + 1, base - lw / 2);
+    g.lineTo(x1 - 1, base - lw / 2);
     g.stroke();
   }, 7);
 }
@@ -373,32 +405,6 @@ export function plane(): Cutout {
     g.fillStyle = INK;
     g.fill(circle(136, 140, 7));
   });
-}
-
-export function banner(label: string): Cutout {
-  jitterSeed = 950;
-  return makeCutout(440, 100, (g) => {
-    const p = poly([[0, 10], [440, 6], [416, 50], [440, 94], [2, 90]]);
-    paint(g, p, '#fbf7ee');
-    g.save();
-    g.clip(p);
-    for (let x = -40; x < 460; x += 28) {
-      for (const y of [6, 82]) {
-        g.fillStyle = (Math.round(x / 28) % 2) ? '#2f5aa8' : '#d64534';
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x + 14, y);
-        g.lineTo(x + 6, y + 12);
-        g.lineTo(x - 8, y + 12);
-        g.fill();
-      }
-    }
-    g.restore();
-    g.lineWidth = 4.5;
-    g.strokeStyle = INK;
-    g.stroke(p);
-    text(g, label, 208, 50, 44, INK);
-  }, 7);
 }
 
 export function postBox(): Cutout {

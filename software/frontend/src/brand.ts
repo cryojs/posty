@@ -2,8 +2,10 @@ import type { NavStatus } from './robot/types';
 
 /** One place to rename the robot / site and set outside links. */
 export const BRAND = {
-  name: 'Pidge',
-  site: 'Pidge Post',
+  name: 'Posty Bot',
+  /** for tight spots: the logo, the camera caption */
+  short: 'posty',
+  site: 'Posty Bot',
   tagline: 'a tiny robot that delivers your stuff.',
 };
 

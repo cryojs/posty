@@ -66,7 +66,7 @@ export function CameraFeed({ plan, streamUrl }: { plan: FloorPlan; streamUrl?: s
         </div>
       </div>
       <figcaption className="font-hand text-xl leading-8 text-ink">
-        {BRAND.name.toLowerCase()}-cam{streamUrl ? '' : <span className="text-ink-faint"> (pretend camera, it's a sim)</span>}
+        {BRAND.short}-cam{streamUrl ? '' : <span className="text-ink-faint"> (pretend camera, it's a sim)</span>}
       </figcaption>
     </figure>
   );

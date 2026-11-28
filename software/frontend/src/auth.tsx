@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
  * the browser. It keeps casual visitors on /demo, nothing more: the password
  * ships in the JS bundle, so don't reuse a real one here.
  */
-const KEY = 'pidge-auth';
+const KEY = 'posty-auth';
 const TEAM_PASSWORD = 'admin';
 
 export function checkPassword(password: string): boolean {
