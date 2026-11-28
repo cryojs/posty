@@ -201,7 +201,9 @@ export type LogKind =
   | 'obstacle'
   | 'tidy'
   | 'elevator'
-  | 'battery';
+  | 'battery'
+  /** someone asked by voice (VoiceOS) */
+  | 'voice';
 
 export interface LogEntry {
   id: number;

@@ -8,6 +8,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M8 21h8M12 17v4" />
     </>
   ),
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" />
+    </>
+  ),
   plug: (
     <>
       <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0Z" />
