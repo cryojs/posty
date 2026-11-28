@@ -4,13 +4,14 @@ import { setLoggedIn } from '../auth';
 import { BRAND } from '../brand';
 import { Launch } from '../components/Launch';
 import { Logo } from '../components/doodles';
+import { ActivityPanel } from '../components/dashboard/ActivityPanel';
 import { CameraFeed } from '../components/dashboard/CameraFeed';
 import { DemoTools } from '../components/dashboard/DemoTools';
 import { DrivePanel } from '../components/dashboard/DrivePanel';
-import { EventLog } from '../components/dashboard/EventLog';
 import { MissionControls } from '../components/dashboard/MissionControls';
 import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
+import { VoiceBanner } from '../components/dashboard/Voice';
 import { MapScene } from '../components/map/MapScene';
 import { type Panel, rosbridgeUrl, useRobot } from '../robot/store';
 import planPoster from '../assets/eng_lg_plan.png';
@@ -224,8 +225,9 @@ export function ControlRoom({ demo }: { demo: boolean }) {
 
       {plan && (
         <main data-floor={floor} className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <div className="h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
+          <div className="relative h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
             <MapScene plan={plan} />
+            <VoiceBanner />
           </div>
           <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-ink/80 bg-paper-2/50 p-4 lg:w-[380px] lg:border-l-2 [&>*]:shrink-0">
             <CameraFeed plan={plan} streamUrl={client?.isSimulated ? undefined : cameraUrl()} />
@@ -234,7 +236,7 @@ export function ControlRoom({ demo }: { demo: boolean }) {
             <PanelTabs />
             {panel === 'drive' ? <DrivePanel /> : <MissionControls building={client!.getBuilding()} />}
             <DemoTools />
-            <EventLog />
+            <ActivityPanel />
             <Shortcuts />
           </aside>
         </main>

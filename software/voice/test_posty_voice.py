@@ -75,6 +75,21 @@ class McpServerTest(unittest.TestCase):
         unknown = self.server.handle({'jsonrpc': '2.0', 'id': 3, 'method': 'resources/list'})
         self.assertEqual(unknown['error']['code'], -32601)
 
+    def test_reports_every_call(self):
+        seen = []
+        server = Server('t', '1', self.server.tools.values(), on_call=lambda *call: seen.append(call))
+        server.call('echo', {'text': 'hi'})
+        server.call('boom', {})
+        self.assertEqual(seen[0], ('echo', {'text': 'hi'}, '{"said": "hi"}', False))
+        self.assertEqual(seen[1][0], 'boom')
+        self.assertTrue(seen[1][3])
+
+    def test_a_broken_report_does_not_break_the_call(self):
+        def broken(*_):
+            raise RuntimeError('nobody listening')
+        server = Server('t', '1', self.server.tools.values(), on_call=broken)
+        self.assertFalse(server.call('echo', {'text': 'hi'})['isError'])
+
 
 def free_port():
     with socket.socket() as s:
@@ -123,7 +138,7 @@ class EndToEndTest(unittest.TestCase):
         self.voice.request('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {},
                                           'clientInfo': {'name': 'test', 'version': '0'}})
         self.operator = Rosbridge(self.url)  # stands in for the person using the control room
-        self.operator.connect({'/web/pose': 'std_msgs/msg/String'})
+        self.operator.connect({'/web/pose': 'std_msgs/msg/String', '/web/voice': 'std_msgs/msg/String'})
 
     def tearDown(self):
         self.voice.close()
@@ -135,6 +150,34 @@ class EndToEndTest(unittest.TestCase):
         time.sleep(0.3)
         pose = json.loads(self.operator.wait_for('/web/pose', 2.0)['data'])
         return pose['x'], pose['y']
+
+    def heard(self, tool, timeout_s=3.0):
+        """The control room's view: the latest /web/voice message, once it is about `tool`."""
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            msg = self.operator.wait_for('/web/voice', 0.2)
+            event = json.loads(msg['data']) if msg else None
+            if event and event['tool'] == tool:
+                return event
+            time.sleep(0.05)
+        self.fail(f'the control room never heard {tool} on /web/voice')
+
+    def test_the_control_room_hears_voice_commands(self):
+        self.operator.call_service('/drive/arm', 'std_srvs/srv/Trigger')
+        self.voice.tool('deliver_to', destination='room bee')
+        event = self.heard('deliver_to')
+        self.assertEqual(event['said'], 'room bee')
+        self.assertEqual(event['place'], 'Room B')
+        self.assertTrue(event['ok'])
+        self.assertIn('On my way to Room B', event['reply'])
+        self.voice.tool('stop_posty')
+        self.assertIn('Stopped', self.heard('stop_posty')['reply'])
+
+    def test_the_control_room_hears_refusals_too(self):
+        self.voice.tool('deliver_to', destination='room b')  # motors still off
+        event = self.heard('deliver_to')
+        self.assertFalse(event['ok'])
+        self.assertIn('motors are off', event['reply'])
 
     def test_lists_five_voice_commands(self):
         names = {t['name'] for t in self.voice.request('tools/list')['result']['tools']}

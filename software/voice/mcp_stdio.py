@@ -35,9 +35,10 @@ class Tool:
 
 
 class Server:
-    def __init__(self, name, version, tools):
+    def __init__(self, name, version, tools, on_call=None):
         self.info = {'name': name, 'version': version}
         self.tools = {t.name: t for t in tools}
+        self.on_call = on_call  # called with (tool name, arguments, reply text, failed) after every call
 
     def handle(self, request):
         """One JSON-RPC request -> its response (None for notifications)."""
@@ -69,6 +70,11 @@ class Server:
         except Exception as e:  # a bug: keep the details in the log, still tell the user something true
             print(traceback.format_exc(), file=sys.stderr)
             text, failed = f'Something went wrong in the Posty integration: {e!r}', True
+        if self.on_call:
+            try:
+                self.on_call(name, arguments, text, failed)
+            except Exception:  # reporting a call must never break the call itself
+                print(traceback.format_exc(), file=sys.stderr)
         return {'content': [{'type': 'text', 'text': text}], 'isError': failed}
 
     def run(self, stdin=sys.stdin, stdout=sys.stdout):

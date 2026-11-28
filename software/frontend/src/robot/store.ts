@@ -7,6 +7,7 @@ import type { RobotClient } from './RobotClient';
 import { createRosbridgeClient } from './RosbridgeRobotClient';
 import { SimRobotClient } from './SimRobotClient';
 import type { Goal, LogEntry, Point2D, RobotSnapshot } from './types';
+import { heardText, runVoiceTool, type VoiceCommand, type VoiceTool } from './voice';
 
 /** what a click on the map does: plan a trip, drop a box (demo), or say where the robot is */
 export type ClickMode = 'navigate' | 'obstacle' | 'pose';
@@ -22,6 +23,7 @@ export interface Layers {
 }
 
 const MAX_LOG = 100;
+const MAX_VOICE = 30;
 /** the route preview is a full A* run; on the 134 m map that's ~50 ms, so don't redo it every tick */
 const PREVIEW_REFRESH_MS = 1000;
 
@@ -39,6 +41,10 @@ interface RobotStore {
   client: RobotClient | null;
   snapshot: RobotSnapshot | null;
   logs: LogEntry[];
+  /** voice commands (VoiceOS on the robot, the try-it buttons in /demo), newest first */
+  voice: VoiceCommand[];
+  /** Demo: run a voice command against the simulator, as VoiceOS would on the robot. */
+  tryVoice(tool: VoiceTool, said?: string): Promise<void>;
   /** goal picked on the map but not sent yet */
   pendingGoal: Goal | null;
   previewPath: Point2D[] | null;
@@ -92,10 +98,23 @@ export const useRobot = create<RobotStore>((set, get) => {
     return m;
   };
 
+  /** a voice command arrived: remember it, and write it in the logbook with a microphone */
+  const heard = (c: VoiceCommand) => {
+    const entry: LogEntry = {
+      id: -c.id, // clients count their own entries up from 1
+      time: c.time,
+      level: c.ok ? 'info' : 'warn',
+      message: `“${heardText(c)}” → ${c.reply}`,
+      kind: 'voice',
+    };
+    set((s) => ({ voice: [c, ...s.voice].slice(0, MAX_VOICE), logs: [entry, ...s.logs].slice(0, MAX_LOG) }));
+  };
+
   return {
     client: null,
     snapshot: null,
     logs: [],
+    voice: [],
     pendingGoal: null,
     previewPath: null,
     clickMode: 'navigate',
@@ -145,6 +164,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         lastFloor = snapshot.floor;
       });
       const unlog = client.onLog((e) => set((s) => ({ logs: [e, ...s.logs].slice(0, MAX_LOG) })));
+      const unvoice = client.onVoice?.((c) => heard(c)) ?? (() => {});
       const unscan =
         client.onScan?.((scan) => {
           const floor = get().snapshot?.floor;
@@ -154,6 +174,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         client,
         snapshot: client.getSnapshot(),
         logs: [],
+        voice: [],
         error: null,
         pendingGoal: null,
         previewPath: null,
@@ -170,10 +191,16 @@ export const useRobot = create<RobotStore>((set, get) => {
       return () => {
         unsub();
         unlog();
+        unvoice();
         unscan();
         client.dispose();
         set({ client: null, snapshot: null });
       };
+    },
+
+    async tryVoice(tool, said) {
+      const client = get().client;
+      if (client) heard(await runVoiceTool(client, tool, said));
     },
 
     pickGoal(goal) {
