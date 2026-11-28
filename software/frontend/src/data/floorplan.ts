@@ -2,7 +2,7 @@ import { OCCUPIED, cellToWorld } from '../lib/grid';
 import type { Building, FloorPlan, OccupancyGrid } from '../robot/types';
 
 /**
- * Placeholder building until the real maps from issue #2 exist.
+ * Placeholder building used by the simulator.
  * Each real floor will be its own Nav2 map (PGM + YAML), loaded into the same
  * OccupancyGrid shape, so nothing downstream changes.
  *

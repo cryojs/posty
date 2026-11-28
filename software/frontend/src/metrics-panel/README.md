@@ -29,4 +29,4 @@ Four columns on wide screens, a 2 × 2 grid on phones. `layout="grid"` keeps it 
 
 - **Location only works on https or localhost.** Browsers refuse it on a plain `http://<ip>` address. The panel then says "location not available".
 - **Indoor accuracy is rough.** A laptop's location comes from nearby Wi-Fi and is often off by 20–100 m inside a building, which the note under the distance shows. Phones do better near windows.
-- **The building placement** (`LAT0`, `LON0`, origin and bearing in `geo.ts`) matches `tools/bake_tmu_map.py` from the order-zoom work (PR #38). If one changes, change the other.
+- **The building placement** (`LAT0`, `LON0`, origin and bearing in `geo.ts`) matches `tools/bake_tmu_map.py`. If one changes, change the other.

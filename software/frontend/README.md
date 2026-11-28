@@ -2,7 +2,7 @@
 
 The robot's public name is **Posty**, a little robot mail carrier. To rename it, edit `src/brand.ts`.
 
-The web app for the delivery robot (issue #9). Its pages:
+The web app for the delivery robot. Its pages:
 
 - `/` is the home page: a living white-paper model city (`src/components/city/`) under papercraft lettering: the logo, **log in**, "meet posty." and a big **order** button into the control room (`/demo`).
 - `/classic` is the old home page (paper town where Posty drops in).

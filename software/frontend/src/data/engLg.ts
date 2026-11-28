@@ -10,7 +10,7 @@ import {
 } from './engLgGrid';
 
 /**
- * The real hackathon venue: ENG lower ground floor, 245 Church St (issue #2).
+ * The real hackathon venue: ENG lower ground floor, 245 Church St.
  * Built from software/map/eng_lg.pgm by software/map/render_plan.py.
  *
  * Map frame (same as the PGM/YAML Nav2 loads):

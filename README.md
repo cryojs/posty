@@ -66,4 +66,4 @@ cd hardware && bash firmware/pi-drive-controller/test/host/run.sh        # its p
 git subtree pull --prefix=hardware https://github.com/OlivierA-Y/delivery-bot main
 ```
 
-Work is tracked in [Issues](https://github.com/otterbox901/tx26-delivery-bot/issues).
+Changes to this repository are tracked through its Git history and pull requests.

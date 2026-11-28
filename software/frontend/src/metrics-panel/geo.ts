@@ -5,7 +5,7 @@
  * Local meters (x east, y north) are centered on the ENG building. The floor plan's
  * frame (origin at the north end, Church St side; +x along the building) was fitted
  * to the building's OpenStreetMap footprint. These are the same numbers as
- * tools/bake_tmu_map.py and ENG_FRAME in the order-zoom work (PR #38). Keep them in step.
+ * tools/bake_tmu_map.py and ENG_FRAME in the order-zoom work. Keep them in step.
  */
 export const LAT0 = 43.6577;
 export const LON0 = -79.3773;

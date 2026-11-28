@@ -1,4 +1,4 @@
-# ENG lower ground floor map (issue #2)
+# ENG lower ground floor map
 
 Occupancy grid and named destinations for the hackathon venue:
 George Vari Engineering and Computing Centre (ENG), 245 Church St, lower ground floor.
