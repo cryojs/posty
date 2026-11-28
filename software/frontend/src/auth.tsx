@@ -11,7 +11,8 @@ import { Navigate, useLocation } from 'react-router-dom';
  * dashboard and public sign-up is off, so only the team can log in.
  */
 const url = import.meta.env.VITE_SUPABASE_URL;
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// Supabase's Connect panel calls it PUBLISHABLE_KEY; older docs say ANON_KEY. Either works.
+const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 export const supabase = url && anonKey ? createClient(url, anonKey) : null;
 
