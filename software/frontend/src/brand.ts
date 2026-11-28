@@ -17,6 +17,8 @@ export const LINKS = {
 export const STATUS_COPY: Record<NavStatus, { label: string; tone: 'ink' | 'blue' | 'green' | 'amber' | 'red' }> = {
   idle: { label: 'napping', tone: 'ink' },
   navigating: { label: 'out for delivery', tone: 'blue' },
+  awaiting_elevator: { label: 'waiting for the elevator', tone: 'amber' },
+  riding: { label: 'riding the elevator', tone: 'blue' },
   arrived: { label: 'delivered!', tone: 'green' },
   cancelled: { label: 'called off', tone: 'amber' },
   blocked: { label: "stuck, something's in the way", tone: 'red' },

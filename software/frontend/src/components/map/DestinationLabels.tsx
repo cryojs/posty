@@ -7,6 +7,9 @@ import { toScene } from './coords';
 
 export type LabelRefs = RefObject<Map<string, HTMLElement>>;
 
+/** A text label pinned to a spot on the map. `passive` labels (e.g. elevators) are not clickable goals. */
+export type LabelItem = Pick<Destination, 'id' | 'name' | 'position'> & { passive?: boolean };
+
 const LABEL_HEIGHT = 1.35;
 
 /**
@@ -14,7 +17,7 @@ const LABEL_HEIGHT = 1.35;
  * space and moves the matching DOM labels (rendered by <DestinationLabelOverlay>).
  * Plain DOM instead of drei <Html> avoids one React root per label.
  */
-export function DestinationLabelProjector({ destinations, labels }: { destinations: Destination[]; labels: LabelRefs }) {
+export function DestinationLabelProjector({ destinations, labels }: { destinations: LabelItem[]; labels: LabelRefs }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   const v = useRef(new THREE.Vector3());
@@ -33,7 +36,7 @@ export function DestinationLabelProjector({ destinations, labels }: { destinatio
 
   return (
     <>
-      {destinations.map((d) => (
+      {destinations.filter((d) => !d.passive).map((d) => (
         <mesh key={d.id} position={toScene(d.position, 0.01)} rotation-x={-Math.PI / 2}>
           <circleGeometry args={[0.12, 24]} />
           <meshBasicMaterial color="#d64534" transparent opacity={0.55} />
@@ -44,11 +47,24 @@ export function DestinationLabelProjector({ destinations, labels }: { destinatio
 }
 
 /** DOM side: absolutely positioned buttons over the canvas. */
-export function DestinationLabelOverlay({ destinations, labels }: { destinations: Destination[]; labels: LabelRefs }) {
+export function DestinationLabelOverlay({ destinations, labels }: { destinations: LabelItem[]; labels: LabelRefs }) {
   const pickGoal = useRobot((s) => s.pickGoal);
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      {destinations.map((d) => (
+      {destinations.map((d) =>
+        d.passive ? (
+          <span
+            key={d.id}
+            ref={(el) => {
+              if (el) labels.current?.set(d.id, el);
+              else labels.current?.delete(d.id);
+            }}
+            style={{ visibility: 'hidden' }}
+            className="absolute left-0 top-0 whitespace-nowrap rounded-[4px_6px_5px_5px] border-2 border-ink bg-card px-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-ink"
+          >
+            {d.name}
+          </span>
+        ) : (
         <button
           key={d.id}
           ref={(el) => {
@@ -62,7 +78,8 @@ export function DestinationLabelOverlay({ destinations, labels }: { destinations
         >
           {d.name}
         </button>
-      ))}
+        ),
+      )}
     </div>
   );
 }

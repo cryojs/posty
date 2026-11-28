@@ -4,7 +4,7 @@ import { useRobot } from '../../robot/store';
 import type { FloorPlan } from '../../robot/types';
 import { worldSize } from '../../lib/grid';
 import { GridWalls } from './GridWalls';
-import { GoalMarker, ObstacleLayer } from './Markers';
+import { ElevatorMarker, GoalMarker, ObstacleLayer } from './Markers';
 import { PathLine } from './PathLine';
 import { RobotMarker } from './RobotMarker';
 import { COLORS, fromScene } from './coords';
@@ -18,6 +18,8 @@ export function SceneContents({ plan, interactive = true }: { plan: FloorPlan; i
   const previewPath = useRobot((s) => s.previewPath);
   const pendingGoal = useRobot((s) => s.pendingGoal);
   const mapClick = useRobot((s) => s.mapClick);
+  const client = useRobot((s) => s.client);
+  const elevators = client?.getBuilding().elevators.filter((e) => e.doors[plan.floor]) ?? [];
   const { w, h } = worldSize(plan.grid);
   const cx = plan.grid.origin.x + w / 2;
   const cy = plan.grid.origin.y + h / 2;
@@ -61,18 +63,25 @@ export function SceneContents({ plan, interactive = true }: { plan: FloorPlan; i
       />
 
       <GridWalls grid={plan.grid} />
-      <ObstacleLayer obstacles={snapshot?.obstacles ?? []} />
+      {elevators.map((e) => (
+        <ElevatorMarker key={e.id} position={e.doors[plan.floor]} />
+      ))}
+      <ObstacleLayer obstacles={(snapshot?.obstacles ?? []).filter((o) => o.floor === plan.floor)} />
       <RobotMarker />
 
       {snapshot && snapshot.path.length > 1 && <PathLine path={snapshot.path} color={COLORS.route} />}
       {snapshot?.goal && snapshot.status !== 'arrived' && snapshot.status !== 'cancelled' && (
-        <GoalMarker position={snapshot.goal.position} color={COLORS.goal} />
+        // on another floor the marker sits at the elevator door until the robot gets there
+        <GoalMarker
+          position={snapshot.trip && snapshot.trip.stage !== 'to_destination' ? snapshot.trip.door : snapshot.goal.position}
+          color={COLORS.goal}
+        />
       )}
 
       {interactive && (
         <>
           {previewPath && <PathLine path={previewPath} color={COLORS.preview} dashed />}
-          {pendingGoal && <GoalMarker position={pendingGoal.position} color={COLORS.preview} />}
+          {pendingGoal && (pendingGoal.floor ?? plan.floor) === plan.floor && <GoalMarker position={pendingGoal.position} color={COLORS.preview} />}
         </>
       )}
     </>

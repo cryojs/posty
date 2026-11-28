@@ -10,6 +10,8 @@ import {
 } from '../lib/grid';
 import type { RobotClient } from './RobotClient';
 import type {
+  Building,
+  Elevator,
   FloorPlan,
   Goal,
   LogEntry,
@@ -29,6 +31,8 @@ export interface SimOptions {
   tickMs?: number;
   /** fraction of battery used per meter */
   batteryPerMeter?: number;
+  /** seconds spent inside the elevator between floors */
+  rideSeconds?: number;
 }
 
 const ARRIVE_TOLERANCE = 0.08;
@@ -44,12 +48,19 @@ function angleDiff(a: number, b: number): number {
  * Fake robot: follows A* paths on the floor-plan grid with a simple
  * turn-then-drive controller, reports Nav2-like status, and replans when
  * obstacles land on its route.
+ *
+ * Cross-floor deliveries run as a trip:
+ *   to_elevator -> waiting (a human calls the elevator and confirms) -> riding -> to_destination
+ * Each floor has its own map, so the robot swaps maps when it rides and
+ * re-localizes at the elevator door on the new floor.
  */
 export class SimRobotClient implements RobotClient {
   readonly label = 'Simulation';
   readonly isSimulated = true;
 
-  private plan: FloorPlan;
+  private building: Building;
+  private plans = new Map<number, FloorPlan>();
+  private homeFloor: number;
   private opts: Required<SimOptions>;
   private state: RobotSnapshot;
   private listeners = new Set<(s: RobotSnapshot) => void>();
@@ -58,18 +69,26 @@ export class SimRobotClient implements RobotClient {
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastTick = 0;
   private obstacleSeq = 0;
+  private rideLeft = 0;
 
-  constructor(plan: FloorPlan, opts: SimOptions = {}) {
-    this.plan = plan;
+  constructor(building: Building, opts: SimOptions = {}) {
+    if (building.floors.length === 0) throw new Error('a building needs at least one floor');
+    this.building = building;
+    for (const f of building.floors) this.plans.set(f.floor, f);
+    const home = building.floors[0];
+    this.homeFloor = home.floor;
     this.opts = {
       maxSpeed: opts.maxSpeed ?? 0.6,
       turnRate: opts.turnRate ?? 2.2,
       tickMs: opts.tickMs ?? 50,
       batteryPerMeter: opts.batteryPerMeter ?? 0.002,
+      rideSeconds: opts.rideSeconds ?? 4,
     };
     this.state = {
       connected: false,
-      pose: { ...plan.dock },
+      floor: home.floor,
+      trip: null,
+      pose: { ...home.dock },
       status: 'idle',
       goal: null,
       path: [],
@@ -105,8 +124,17 @@ export class SimRobotClient implements RobotClient {
     this.logListeners.clear();
   }
 
+  /** Map of the floor the robot is on. */
+  private get plan(): FloorPlan {
+    return this.plans.get(this.state.floor)!;
+  }
+
   getFloorPlan(): FloorPlan {
     return this.plan;
+  }
+
+  getBuilding(): Building {
+    return this.building;
   }
 
   getSnapshot(): RobotSnapshot {
@@ -123,15 +151,15 @@ export class SimRobotClient implements RobotClient {
     return () => this.logListeners.delete(listener);
   }
 
-  /** Static map plus dynamic obstacles. */
-  private costGrid(): OccupancyGrid {
+  /** Static map of a floor plus the dynamic obstacles on it. */
+  private costGrid(floor: number): OccupancyGrid {
+    const grid = this.plans.get(floor)!.grid;
     const cells: Cell[] = [];
-    for (const o of this.state.obstacles) cells.push(...this.obstacleCells(o));
-    return cells.length ? withBlockedCells(this.plan.grid, cells) : this.plan.grid;
+    for (const o of this.state.obstacles) if (o.floor === floor) cells.push(...this.obstacleCells(grid, o));
+    return cells.length ? withBlockedCells(grid, cells) : grid;
   }
 
-  private obstacleCells(o: Obstacle): Cell[] {
-    const g = this.plan.grid;
+  private obstacleCells(g: OccupancyGrid, o: Obstacle): Cell[] {
     const half = o.size / 2;
     const a = worldToCell(g, { x: o.center.x - half + 1e-6, y: o.center.y - half + 1e-6 });
     const b = worldToCell(g, { x: o.center.x + half - 1e-6, y: o.center.y + half - 1e-6 });
@@ -140,47 +168,116 @@ export class SimRobotClient implements RobotClient {
     return out;
   }
 
-  planPath(goal: Point2D): Point2D[] | null {
-    return astarPlan(this.costGrid(), this.state.pose, goal);
+  private planOn(floor: number, from: Point2D, to: Point2D): Point2D[] | null {
+    return astarPlan(this.costGrid(floor), from, to);
+  }
+
+  private findElevator(from: number, to: number): Elevator | undefined {
+    return this.building.elevators.find((e) => e.doors[from] && e.doors[to]);
+  }
+
+  planPath(goal: Point2D, floor?: number): Point2D[] | null {
+    const here = this.state.floor;
+    const target = floor ?? here;
+    if (!this.plans.has(target)) return null;
+    if (target === here) return this.planOn(here, this.state.pose, goal);
+    const elevator = this.findElevator(here, target);
+    if (!elevator) return null;
+    if (!this.planOn(target, elevator.doors[target], goal)) return null;
+    return this.planOn(here, this.state.pose, elevator.doors[here]);
   }
 
   async sendGoal(goal: Goal): Promise<boolean> {
-    const name = goal.label ?? `the spot at (${goal.position.x.toFixed(1)}, ${goal.position.y.toFixed(1)})`;
+    const here = this.state.floor;
+    const floor = goal.floor ?? here;
+    const place = goal.label ?? `the spot at (${goal.position.x.toFixed(1)}, ${goal.position.y.toFixed(1)})`;
+    const name = floor === here ? place : `${place} on floor ${floor}`;
+
+    if (this.state.status === 'riding') {
+      this.log('warn', 'hold on, still in the elevator');
+      return false;
+    }
+    if (!this.plans.has(floor)) {
+      this.log('error', `there is no floor ${floor}`);
+      return false;
+    }
     if (this.state.battery <= 0.02) {
       this.log('error', 'too tired to go, battery is almost empty');
       return false;
     }
-    const path = this.planPath(goal.position);
+
+    let path: Point2D[] | null;
+    let trip: RobotSnapshot['trip'] = null;
+    if (floor === here) {
+      path = this.planOn(here, this.state.pose, goal.position);
+    } else {
+      const elevator = this.findElevator(here, floor);
+      if (!elevator) {
+        this.log('error', `no elevator goes from floor ${here} to floor ${floor}`);
+        return false;
+      }
+      const door = elevator.doors[here];
+      // check the whole trip is possible before committing to it
+      const fromDoor = this.planOn(floor, elevator.doors[floor], goal.position);
+      path = fromDoor ? this.planOn(here, this.state.pose, door) : null;
+      trip = {
+        elevatorId: elevator.id,
+        elevatorName: elevator.name,
+        fromFloor: here,
+        toFloor: floor,
+        stage: 'to_elevator',
+        door,
+      };
+    }
     if (!path) {
       this.log('error', `can't find a way to ${name}`);
       return false;
     }
+
     this.state = {
       ...this.state,
-      goal,
+      goal: { ...goal, floor },
+      trip,
       path,
       status: 'navigating',
       elapsed: 0,
       distanceRemaining: pathLength(path),
     };
     this.state.eta = this.estimateEta();
-    this.log('info', `off to ${name} (${this.state.distanceRemaining.toFixed(1)} m)`);
+    if (trip) {
+      this.log('info', `off to ${name}, heading to ${trip.elevatorName} first (${this.state.distanceRemaining.toFixed(1)} m)`);
+    } else {
+      this.log('info', `off to ${name} (${this.state.distanceRemaining.toFixed(1)} m)`);
+    }
     this.emit();
     return true;
   }
 
   cancel(): void {
-    if (this.state.status !== 'navigating' && this.state.status !== 'blocked') return;
-    this.state = { ...this.state, status: 'cancelled', path: [], eta: null, speed: 0, distanceRemaining: 0 };
+    const { status } = this.state;
+    if (status !== 'navigating' && status !== 'blocked' && status !== 'awaiting_elevator') return;
+    this.state = { ...this.state, status: 'cancelled', trip: null, path: [], eta: null, speed: 0, distanceRemaining: 0 };
     this.log('warn', 'ok ok, stopping');
     this.emit();
   }
 
   returnHome(): Promise<boolean> {
-    return this.sendGoal({ position: { x: this.plan.dock.x, y: this.plan.dock.y }, label: 'home' });
+    const home = this.plans.get(this.homeFloor)!.dock;
+    return this.sendGoal({ position: { x: home.x, y: home.y }, floor: this.homeFloor, label: 'home' });
+  }
+
+  /** A human pressed the button and the elevator is here with its doors open. */
+  confirmElevator(): void {
+    const { status, trip } = this.state;
+    if (status !== 'awaiting_elevator' || !trip) return;
+    this.rideLeft = this.opts.rideSeconds;
+    this.state = { ...this.state, status: 'riding', trip: { ...trip, stage: 'riding' } };
+    this.log('info', `in the elevator, going to floor ${trip.toFloor}`);
+    this.emit();
   }
 
   addObstacle(p: Point2D): void {
+    if (this.state.status === 'riding') return;
     const g = this.plan.grid;
     const cell = worldToCell(g, p);
     if (isBlocked(g, cell)) return;
@@ -188,6 +285,7 @@ export class SimRobotClient implements RobotClient {
     const c = cellToWorld(g, cell);
     const obstacle: Obstacle = {
       id: `obs-${++this.obstacleSeq}`,
+      floor: this.state.floor,
       center: { x: c.x + g.resolution / 2, y: c.y + g.resolution / 2 },
       size: g.resolution * 2,
     };
@@ -210,9 +308,9 @@ export class SimRobotClient implements RobotClient {
   }
 
   private pathHitsObstacle(o: Obstacle): boolean {
-    const blocked = new Set(this.obstacleCells(o).map((c) => `${c.cx},${c.cy}`));
-    const path = this.state.path;
     const g = this.plan.grid;
+    const blocked = new Set(this.obstacleCells(g, o).map((c) => `${c.cx},${c.cy}`));
+    const path = this.state.path;
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1];
       const b = path[i];
@@ -226,10 +324,17 @@ export class SimRobotClient implements RobotClient {
     return false;
   }
 
+  /** Where the current leg of the journey ends: the elevator door, or the real goal. */
+  private legTarget(): Point2D | null {
+    const { goal, trip } = this.state;
+    if (!goal) return null;
+    return trip?.stage === 'to_elevator' ? trip.door : goal.position;
+  }
+
   private replan(): void {
-    const goal = this.state.goal;
-    if (!goal) return;
-    const path = this.planPath(goal.position);
+    const target = this.legTarget();
+    if (!target) return;
+    const path = this.planOn(this.state.floor, this.state.pose, target);
     if (!path) {
       this.state = { ...this.state, status: 'blocked', path: [], speed: 0, eta: null };
       this.log('error', 'completely blocked, waiting for a way through');
@@ -246,9 +351,42 @@ export class SimRobotClient implements RobotClient {
     return this.state.distanceRemaining / this.opts.maxSpeed + turns * 0.6;
   }
 
+  /** The elevator doors open on the destination floor: swap maps and re-localize at the door. */
+  private finishRide(): void {
+    const { trip, goal, pose } = this.state;
+    if (!trip || !goal) return;
+    const elevator = this.building.elevators.find((e) => e.id === trip.elevatorId)!;
+    const door = elevator.doors[trip.toFloor];
+    this.state = {
+      ...this.state,
+      floor: trip.toFloor,
+      pose: { x: door.x, y: door.y, theta: pose.theta },
+      trip: { ...trip, stage: 'to_destination', door },
+      status: 'navigating',
+    };
+    this.log('info', `doors open on floor ${trip.toFloor}, loaded its map`);
+    const path = this.planOn(trip.toFloor, door, goal.position);
+    if (!path) {
+      this.state = { ...this.state, status: 'blocked', path: [], speed: 0, eta: null };
+      this.log('error', 'completely blocked, waiting for a way through');
+      return;
+    }
+    this.state = { ...this.state, path, distanceRemaining: pathLength(path) };
+    this.state.eta = this.estimateEta();
+  }
+
   /** Advance the simulation by dt seconds. Public so tests can drive it deterministically. */
   step(dt: number): void {
     const s = this.state;
+
+    if (s.status === 'riding') {
+      this.rideLeft -= dt;
+      this.state = { ...s, elapsed: s.elapsed + dt, speed: 0 };
+      if (this.rideLeft <= 0) this.finishRide();
+      this.emit();
+      return;
+    }
+
     if (s.status !== 'navigating' || s.path.length < 2) {
       if (s.speed !== 0) {
         this.state = { ...s, speed: 0 };
@@ -301,9 +439,27 @@ export class SimRobotClient implements RobotClient {
     this.state.eta = this.estimateEta();
 
     if (path.length < 2 || distanceRemaining < ARRIVE_TOLERANCE) {
-      const name = s.goal?.label ?? 'the spot';
-      this.state = { ...this.state, status: 'arrived', path: [], speed: 0, eta: 0, distanceRemaining: 0 };
-      this.log('success', `dropped it off at ${name}! took ${this.state.elapsed.toFixed(0)} s`);
+      const trip = this.state.trip;
+      if (trip?.stage === 'to_elevator') {
+        // reached the elevator, now wait for a human to call it
+        this.state = {
+          ...this.state,
+          status: 'awaiting_elevator',
+          trip: { ...trip, stage: 'waiting' },
+          path: [],
+          speed: 0,
+          eta: null,
+          distanceRemaining: 0,
+        };
+        this.log(
+          'warn',
+          `at ${trip.elevatorName}. please call it, hold the door and tap "elevator is here" (going to floor ${trip.toFloor})`,
+        );
+      } else {
+        const name = s.goal?.label ?? 'the spot';
+        this.state = { ...this.state, status: 'arrived', trip: null, path: [], speed: 0, eta: 0, distanceRemaining: 0 };
+        this.log('success', `dropped it off at ${name}! took ${this.state.elapsed.toFixed(0)} s`);
+      }
     }
     this.emit();
   }
