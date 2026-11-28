@@ -1,0 +1,25 @@
+# Files git should never pick up, anywhere in the repo.
+# Folder-level .gitignore files (software/frontend, hardware/...) add their own rules on top.
+
+# Secrets: API keys, passwords, tokens. Once pushed, they stay in the history forever.
+# Commit a .env.example with the variable names and no real values instead.
+.env
+.env.*
+!.env.example
+
+# Personal Claude Code settings
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# Editor and OS clutter
+.DS_Store
+Thumbs.db
+*.swp
