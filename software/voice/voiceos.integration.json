@@ -91,7 +91,7 @@
     {
       "name": "deliver_to",
       "title": "Send Posty",
-      "description": "Send Posty, the delivery robot, to deliver something to a named place: North Lobby, Room A, Room B, Room G, Room H, Hall C, Hall D, Atrium, Room E, Room F, South Corridor. If the user says \"there\", \"here\" or \"this room\" instead of a name, use send_posty_there.",
+      "description": "Send Posty, the delivery robot, to deliver something to a named place: North Lobby, Room A, Room B, Room G, Room H, Hall C, Hall D, Atrium, Room E, Room F, South Corridor, plus any landmark saved on the robot's map in the control room. If the user says \"there\", \"here\" or \"this room\" instead of a name, use send_posty_there.",
       "inputSchema": {
         "type": "object",
         "properties": { "destination": { "type": "string", "description": "Where to go, e.g. \"room B\" or \"the atrium\"." } },
