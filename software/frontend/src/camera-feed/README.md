@@ -1,6 +1,11 @@
 # Camera feed
 
-Live video from the USB webcam on the robot's Raspberry Pi, as a standalone component. It isn't on any page yet; it's ready to drop into the combined page.
+Live video from the USB webcam on the robot's Raspberry Pi, as a standalone component. `/map` shows it in the top-right corner.
+
+It works with either camera server on the Pi; both serve the same addresses on port 8080:
+
+- `web_video_server`, which `robot.launch.py` starts with the rest of the robot (`camera:=auto`)
+- [`software/camera/stream_camera.py`](../../../camera/README.md), the camera on its own, without ROS
 
 ```
 USB webcam ─► v4l2_camera ─► /image_raw ─► web_video_server ─► MJPEG on http://<pi>:8080/stream?topic=/image_raw ─► <CameraFeed />
@@ -16,11 +21,17 @@ import { CameraFeed } from './camera-feed';
 <CameraFeed className="absolute right-3 top-3 w-[clamp(160px,30vw,440px)]" />
 ```
 
-It takes the width it's given and keeps a 16:9 shape. It shows **LIVE** once frames arrive. Until then it says **looking for the camera…**, and if the stream fails it says **camera offline, retrying…** and tries again every 5 seconds. While live, it checks every 5 seconds that the Pi still answers. That catches the Pi switching off mid-stream, when the browser would otherwise freeze on the last frame.
+It takes the width it's given and keeps a 16:9 shape. It shows **LIVE** once frames arrive. Until then it says **looking for the camera…**, and if the stream fails it says **camera offline, retrying…** and tries again every 5 seconds.
+
+A browser keeps showing the last frame, with no error, when a stream goes quiet. So while live, it checks every 5 seconds that pictures are still coming (`health.ts`):
+
+- With `stream_camera.py`, it fetches one picture from `/snapshot` and compares it with the last one. The same picture twice in a row (about 10–15 s) means the webcam stalled or was unplugged while the Pi stayed up. The box then says **camera paused, waiting for pictures…** and goes live again by itself when pictures return.
+- If a server doesn't let other sites read its pictures (it sends no `Access-Control-Allow-Origin` header), the box asks once, then only checks that the Pi still answers. That catches the Pi switching off, but not a stalled webcam. `web_video_server` may be such a server; this hasn't been checked on the robot yet.
 
 | File | What it does |
 | --- | --- |
 | `CameraFeed.tsx` | the component |
+| `health.ts` | the "are pictures still coming?" check |
 | `streamUrl.ts` | works out the stream address (below) |
 | `index.ts` | what other code imports |
 
