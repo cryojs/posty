@@ -21,6 +21,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 export function StatsPanel() {
   const s = useRobot((st) => st.snapshot);
+  // ETAs come in sim seconds; show wall-clock time when the demo runs fast
+  const speedUp = useRobot((st) => (st.demo ? st.simSpeed : 1));
   if (!s) return null;
   const st = STATUS_COPY[s.status];
   const batteryPct = Math.round(s.battery * 100);
@@ -40,7 +42,7 @@ export function StatsPanel() {
         </span>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Stat label="arrives in" value={moving ? fmtDuration(s.eta) : '—'} />
+        <Stat label="arrives in" value={moving ? fmtDuration(s.eta == null ? null : s.eta / speedUp) : '—'} />
         <Stat label="distance left" value={moving ? fmtMeters(s.distanceRemaining) : '—'} />
         <Stat label="speed" value={`${s.speed.toFixed(2)} m/s`} />
         <Stat label="on the road for" value={s.goal ? fmtDuration(s.elapsed) : '—'} />
@@ -62,7 +64,7 @@ export function StatsPanel() {
         </div>
         <div className="mt-1.5 flex justify-between font-mono text-[11px] text-ink-soft">
           <span>
-            x {s.pose.x.toFixed(2)} y {s.pose.y.toFixed(2)} θ {((s.pose.theta * 180) / Math.PI).toFixed(0)}°
+            x {s.pose.x.toFixed(2)} y {s.pose.y.toFixed(2)} θ {((Math.round((s.pose.theta * 180) / Math.PI) % 360) + 360) % 360}°
           </span>
           <span>odo {fmtMeters(s.odometer)}</span>
         </div>

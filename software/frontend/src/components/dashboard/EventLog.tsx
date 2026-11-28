@@ -1,31 +1,139 @@
-import { BRAND } from '../../brand';
+import { type ComponentType, type SVGProps, useState } from 'react';
 import { useRobot } from '../../robot/store';
-import type { LogLevel } from '../../robot/types';
+import type { LogEntry, LogKind, LogLevel } from '../../robot/types';
+import {
+  ArriveIcon,
+  BatteryIcon,
+  BlockedIcon,
+  BoxIcon,
+  BroomIcon,
+  ClearIcon,
+  DepartIcon,
+  ElevatorIcon,
+  LocateIcon,
+  PlugIcon,
+  RerouteIcon,
+  StopIcon,
+  UnreachableIcon,
+} from '../icons';
 
-const MARK: Record<LogLevel, { ch: string; cls: string }> = {
-  info: { ch: '·', cls: 'text-mail-blue' },
-  success: { ch: '✓', cls: 'text-stamp-green' },
-  warn: { ch: '!', cls: 'text-[#b8741a]' },
-  error: { ch: '✗', cls: 'text-mail-red' },
+type IconC = ComponentType<SVGProps<SVGSVGElement>>;
+
+const KIND_ICON: Record<LogKind, IconC> = {
+  system: PlugIcon,
+  depart: DepartIcon,
+  arrive: ArriveIcon,
+  stop: StopIcon,
+  reroute: RerouteIcon,
+  blocked: BlockedIcon,
+  unreachable: UnreachableIcon,
+  obstacle: BoxIcon,
+  tidy: BroomIcon,
+  elevator: ElevatorIcon,
+  battery: BatteryIcon,
 };
 
-/** The robot's diary: a ruled notebook page. */
+/** for entries from clients that don't tag a kind */
+const LEVEL_ICON: Record<LogLevel, IconC> = {
+  info: PlugIcon,
+  success: ArriveIcon,
+  warn: BlockedIcon,
+  error: BlockedIcon,
+};
+
+const TONE: Record<LogLevel, string> = {
+  info: 'text-mail-blue bg-mail-blue/10',
+  success: 'text-stamp-green bg-stamp-green/12',
+  warn: 'text-[#b8741a] bg-[#e0a43a]/15',
+  error: 'text-mail-red bg-mail-red/10',
+};
+
+type Filter = 'all' | 'trips' | 'issues';
+const TRIP_KINDS: LogKind[] = ['depart', 'arrive', 'stop', 'elevator'];
+const isIssue = (l: LogEntry) => l.level === 'warn' || l.level === 'error';
+const isTrip = (l: LogEntry) => !!l.kind && TRIP_KINDS.includes(l.kind);
+
+const fmtTime = (t: number) => new Date(t).toLocaleTimeString([], { hour12: false });
+
+/** What the robot has been up to, newest first. Entries with a place jump the map there. */
 export function EventLog() {
   const logs = useRobot((s) => s.logs);
+  const clearLogs = useRobot((s) => s.clearLogs);
+  const focusOn = useRobot((s) => s.focusOn);
+  const floor = useRobot((s) => s.snapshot?.floor);
+  const [filter, setFilter] = useState<Filter>('all');
+  const issues = logs.filter(isIssue).length;
+  const shown = filter === 'all' ? logs : logs.filter(filter === 'trips' ? isTrip : isIssue);
+
   return (
     <section className="flex min-h-0 flex-1 flex-col">
-      <h3 className="font-hand text-2xl leading-none text-ink">{BRAND.name.toLowerCase()}’s diary</h3>
-      <ol className="ruled sketch-soft mt-2 min-h-32 flex-1 overflow-y-auto py-1 pl-14 pr-2 font-mono text-[12px] leading-8">
-        {logs.length === 0 && <li className="font-hand text-lg text-ink-faint">nothing yet…</li>}
-        {logs.map((l) => (
-          <li key={l.id} className="relative truncate text-ink" title={l.message}>
-            <span className="absolute -left-12 text-[10px] text-ink-faint">
-              {new Date(l.time).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit' })}
-            </span>
-            <span className={`mr-1.5 font-bold ${MARK[l.level].cls}`}>{MARK[l.level].ch}</span>
-            {l.message}
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-hand text-2xl leading-none text-ink">logbook</h3>
+        <div className="flex items-center gap-2">
+          <div className="flex overflow-hidden rounded-[7px_10px_6px_9px] border-[1.5px] border-ink text-xs">
+            {(['all', 'trips', 'issues'] as const).map((f) => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                aria-pressed={filter === f}
+                className={`px-2 py-0.5 font-semibold ${filter === f ? 'bg-ink text-card' : 'bg-card text-ink hover:bg-marker/60'}`}
+              >
+                {f}
+                {f === 'issues' && issues > 0 && (
+                  <span className={`ml-1 font-mono ${filter === f ? 'text-marker' : 'text-mail-red'}`}>{issues}</span>
+                )}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={clearLogs}
+            disabled={logs.length === 0}
+            title="Clear the logbook"
+            aria-label="Clear the logbook"
+            className="text-ink-soft hover:text-mail-red disabled:opacity-30"
+          >
+            <ClearIcon className="text-base" />
+          </button>
+        </div>
+      </div>
+
+      <ol className="sketch-soft mt-2 min-h-32 flex-1 overflow-y-auto bg-card py-1">
+        {shown.length === 0 && (
+          <li className="px-3 py-2 font-hand text-lg text-ink-faint">
+            {logs.length === 0 ? 'nothing yet…' : `no ${filter} to show`}
           </li>
-        ))}
+        )}
+        {shown.map((l) => {
+          const Icon = (l.kind && KIND_ICON[l.kind]) || LEVEL_ICON[l.level];
+          const jump = l.at && (l.floor === undefined || l.floor === floor);
+          const body = (
+            <>
+              <span className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full ${TONE[l.level]}`}>
+                <Icon className="text-[14px]" />
+              </span>
+              <span className="min-w-0 flex-1 text-[13px] leading-snug text-ink">{l.message}</span>
+              <span className="flex shrink-0 flex-col items-end gap-0.5">
+                <time className="font-mono text-[10px] tabular-nums text-ink-faint">{fmtTime(l.time)}</time>
+                {jump && <LocateIcon className="text-[12px] text-ink-faint transition-colors group-hover:text-mail-blue" />}
+              </span>
+            </>
+          );
+          return (
+            <li key={l.id} className="border-b border-dashed border-ink/10 last:border-b-0">
+              {jump ? (
+                <button
+                  onClick={() => focusOn(l.at!)}
+                  title="Show this spot on the map"
+                  className="group flex w-full items-start gap-2.5 px-2.5 py-1.5 text-left hover:bg-marker/30"
+                >
+                  {body}
+                </button>
+              ) : (
+                <div className="flex items-start gap-2.5 px-2.5 py-1.5">{body}</div>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

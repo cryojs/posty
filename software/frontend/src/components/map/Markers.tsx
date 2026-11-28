@@ -4,23 +4,97 @@ import * as THREE from 'three';
 import type { Obstacle, Point2D } from '../../robot/types';
 import { COLORS, toScene } from './coords';
 
-/** Pulsing ring where a goal is set. */
+const FLAT = -Math.PI / 2;
+
+/**
+ * A destination on the floor, drawn like a stamped map pin seen from above:
+ * soft shadow, card-colored disc, ink ring and a red center dot.
+ * `active` = it's the pending or current goal (the GoalMarker sits on top).
+ */
+export function DestinationPad({ position, active = false }: { position: Point2D; active?: boolean }) {
+  const s = active ? 1.15 : 1;
+  return (
+    <group position={toScene(position, 0.012)} scale={[s, 1, s]}>
+      <mesh rotation-x={FLAT} position={[0.03, -0.004, 0.04]}>
+        <circleGeometry args={[0.34, 40]} />
+        <meshBasicMaterial color={COLORS.ink} transparent opacity={0.13} depthWrite={false} />
+      </mesh>
+      <mesh rotation-x={FLAT}>
+        <circleGeometry args={[0.3, 40]} />
+        <meshBasicMaterial color={COLORS.robot} toneMapped={false} />
+      </mesh>
+      <mesh rotation-x={FLAT} position={[0, 0.002, 0]}>
+        <ringGeometry args={[0.235, 0.3, 40]} />
+        <meshBasicMaterial color={COLORS.ink} toneMapped={false} />
+      </mesh>
+      <mesh rotation-x={FLAT} position={[0, 0.003, 0]}>
+        <circleGeometry args={[0.1, 28]} />
+        <meshBasicMaterial color={COLORS.red} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Where the robot is headed: a pad in the goal color, two ripples spreading
+ * out from it, and a map pin bobbing above so it's findable from far away.
+ */
 export function GoalMarker({ position, color }: { position: Point2D; color: string }) {
-  const ref = useRef<THREE.Mesh>(null);
+  const ripples = useRef<(THREE.Mesh | null)[]>([]);
+  const pin = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
-    if (!ref.current) return;
-    const s = 1 + 0.15 * Math.sin(clock.elapsedTime * 4);
-    ref.current.scale.set(s, s, s);
+    const t = clock.elapsedTime;
+    ripples.current.forEach((m, i) => {
+      if (!m) return;
+      const k = (t / 1.8 + i / 2) % 1; // 0..1, two rings half a cycle apart
+      const sc = 1 + k * 2.2;
+      m.scale.set(sc, sc, 1);
+      (m.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - k);
+    });
+    if (pin.current) {
+      pin.current.position.y = 0.95 + Math.sin(t * 2.4) * 0.06;
+      pin.current.rotation.y = t * 0.8;
+    }
   });
   return (
     <group position={toScene(position, 0.02)}>
-      <mesh ref={ref} rotation-x={-Math.PI / 2}>
-        <ringGeometry args={[0.18, 0.26, 40]} />
-        <meshBasicMaterial color={color} transparent opacity={0.9} />
+      <mesh rotation-x={FLAT}>
+        <circleGeometry args={[0.3, 40]} />
+        <meshBasicMaterial color={COLORS.robot} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 0.35, 0]}>
-        <coneGeometry args={[0.08, 0.2, 16]} />
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.6} />
+      <mesh rotation-x={FLAT} position={[0, 0.002, 0]}>
+        <ringGeometry args={[0.22, 0.3, 40]} />
+        <meshBasicMaterial color={color} toneMapped={false} />
+      </mesh>
+      <mesh rotation-x={FLAT} position={[0, 0.003, 0]}>
+        <circleGeometry args={[0.1, 28]} />
+        <meshBasicMaterial color={color} toneMapped={false} />
+      </mesh>
+      {[0, 1].map((i) => (
+        <mesh key={i} ref={(m) => void (ripples.current[i] = m)} rotation-x={FLAT} position={[0, 0.004, 0]}>
+          <ringGeometry args={[0.3, 0.34, 48]} />
+          <meshBasicMaterial color={color} transparent depthWrite={false} toneMapped={false} />
+        </mesh>
+      ))}
+      {/* map pin: a ball with a point, tip down at the pad */}
+      <group ref={pin}>
+        <mesh position={[0, 0.16, 0]} castShadow>
+          <sphereGeometry args={[0.16, 24, 16]} />
+          <meshStandardMaterial color={color} roughness={0.45} />
+        </mesh>
+        <mesh position={[0, 0.0, 0]} rotation-x={Math.PI} castShadow>
+          <coneGeometry args={[0.105, 0.3, 24]} />
+          <meshStandardMaterial color={color} roughness={0.45} />
+        </mesh>
+        <mesh position={[0, 0.16, 0.0]}>
+          <sphereGeometry args={[0.065, 16, 12]} />
+          <meshBasicMaterial color={COLORS.robot} toneMapped={false} />
+        </mesh>
+      </group>
+      {/* thin tether from the pin to the pad */}
+      <mesh position={[0, 0.4, 0]}>
+        <cylinderGeometry args={[0.008, 0.008, 0.8, 6]} />
+        <meshBasicMaterial color={color} transparent opacity={0.5} />
       </mesh>
     </group>
   );
