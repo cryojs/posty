@@ -41,10 +41,8 @@ function Clock() {
  */
 export function CameraFeed({ plan, streamUrl }: { plan: FloorPlan; streamUrl?: string }) {
   const connected = useRobot((s) => s.snapshot?.connected ?? false);
-  // a polaroid taped to the dashboard
   return (
-    <figure className="relative rotate-[0.8deg] bg-card p-2 pb-1 shadow-[1px_3px_6px_rgba(31,42,68,.18),0_0_0_1px_rgba(31,42,68,.08)]">
-      <span className="tape -top-3 left-1/2 -translate-x-1/2 rotate-[-3deg]" />
+    <figure className="sketch-soft bg-card p-1.5 pb-0.5">
       <div className="relative aspect-video overflow-hidden bg-ink">
         {streamUrl ? (
           <img src={streamUrl} alt={`What ${BRAND.name} sees`} className="h-full w-full object-cover" />
@@ -65,8 +63,9 @@ export function CameraFeed({ plan, streamUrl }: { plan: FloorPlan; streamUrl?: s
           <Clock />
         </div>
       </div>
-      <figcaption className="font-hand text-xl leading-8 text-ink">
-        {BRAND.short}-cam{streamUrl ? '' : <span className="text-ink-faint"> (pretend camera, it's a sim)</span>}
+      <figcaption className="font-hand text-lg leading-7 text-ink">
+        {BRAND.short}-cam
+        {!streamUrl && <span className="text-ink-faint"> (drawn from the map, not a real camera)</span>}
       </figcaption>
     </figure>
   );

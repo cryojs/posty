@@ -4,15 +4,60 @@ import { setLoggedIn } from '../auth';
 import { BRAND } from '../brand';
 import { Launch } from '../components/Launch';
 import { Logo } from '../components/doodles';
-import { CameraFeed } from '../components/dashboard/CameraFeed';
-import { EventLog } from '../components/dashboard/EventLog';
+import { ActivityPanel } from '../components/dashboard/ActivityPanel';
+import { DemoTools } from '../components/dashboard/DemoTools';
+import { DrivePanel } from '../components/dashboard/DrivePanel';
 import { MissionControls } from '../components/dashboard/MissionControls';
+import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
 import { MapScene } from '../components/map/MapScene';
-import { useRobot } from '../robot/store';
+import { type Panel, useRobot } from '../robot/store';
 import planPoster from '../assets/eng_lg_plan.png';
 
 const LAUNCH_KEY = 'posty-control-launched';
+
+/** MJPEG stream for the dashboard camera: ?camera=<url>, or VITE_CAMERA_URL (web_video_server on the Pi). */
+function cameraUrl(): string | undefined {
+  return new URLSearchParams(location.search).get('camera') || import.meta.env.VITE_CAMERA_URL || undefined;
+}
+
+const PANELS: { id: Panel; label: string }[] = [
+  { id: 'deliver', label: 'deliver' },
+  { id: 'drive', label: 'drive' },
+];
+
+function PanelTabs() {
+  const panel = useRobot((s) => s.panel);
+  const setPanel = useRobot((s) => s.setPanel);
+  const canDrive = useRobot((s) => !!s.client?.teleop);
+  if (!canDrive) return null;
+  return (
+    <div className="flex overflow-hidden rounded-[9px_12px_8px_11px] border-2 border-ink bg-card shadow-[2px_2px_0_var(--color-ink)]" role="tablist">
+      {PANELS.map((p) => (
+        <button
+          key={p.id}
+          role="tab"
+          aria-selected={panel === p.id}
+          onClick={() => setPanel(p.id)}
+          className={`flex-1 py-1 text-sm font-semibold ${panel === p.id ? 'bg-ink text-card' : 'text-ink hover:bg-marker'}`}
+        >
+          {p.id === 'deliver' ? 'deliver a parcel' : 'drive it yourself'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Shortcuts() {
+  return (
+    <details className="text-ink-faint">
+      <summary className="cursor-pointer list-none font-mono text-[10px] uppercase tracking-widest hover:text-ink-soft">keyboard shortcuts</summary>
+      <p className="mt-1 font-mono text-[10px] leading-relaxed">
+        1–0 pick a room · ⏎ send · space stop · esc never mind · h home · f follow · wasd look around (drives on the drive tab)
+      </p>
+    </details>
+  );
+}
 
 function useOncePerSession(key: string): [boolean, () => void] {
   const [show, setShow] = useState(() => {
@@ -76,7 +121,8 @@ export function ControlRoom({ demo }: { demo: boolean }) {
   const floor = useRobot((s) => s.snapshot?.floor);
   const error = useRobot((s) => s.error);
   const navigate = useNavigate();
-  const mode = demo ? 'sim' : (import.meta.env.VITE_ROBOT_MODE ?? 'sim');
+  // ?robot=ws://<pi>:9090 links the live robot without a rebuild
+  const mode = demo ? 'sim' : new URLSearchParams(location.search).has('robot') ? 'ros' : (import.meta.env.VITE_ROBOT_MODE ?? 'sim');
   const [launching, launchDone] = useOncePerSession(LAUNCH_KEY);
   const [showPlan, setShowPlan] = useState(false);
 
@@ -84,6 +130,7 @@ export function ControlRoom({ demo }: { demo: boolean }) {
   useShortcuts();
 
   const plan = client?.getFloorPlan();
+  const panel = useRobot((s) => s.panel);
 
   return (
     <div className="flex h-dvh flex-col">
@@ -103,7 +150,16 @@ export function ControlRoom({ demo }: { demo: boolean }) {
           <span className="hidden font-hand text-2xl text-ink-soft sm:inline">/ control room</span>
           {client?.isSimulated && (
             <span className="rotate-[-3deg] rounded-[4px_6px_5px_7px] border-2 border-mail-blue px-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-mail-blue">
-              {demo ? 'demo · pretend robot' : 'robot not linked yet · simulator'}
+              {demo ? 'demo · pretend robot' : 'simulator'}
+            </span>
+          )}
+          {client && !client.isSimulated && (
+            <span
+              className={`rotate-[-3deg] rounded-[4px_6px_5px_7px] border-2 px-1.5 font-mono text-[11px] font-bold uppercase tracking-wider ${
+                connected ? 'border-stamp-green text-stamp-green' : 'border-mail-red text-mail-red'
+              }`}
+            >
+              {connected ? 'live robot' : 'reconnecting…'}
             </span>
           )}
         </div>
@@ -158,11 +214,14 @@ export function ControlRoom({ demo }: { demo: boolean }) {
           <div className="h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
             <MapScene plan={plan} />
           </div>
-          <aside className="flex min-h-0 flex-col gap-5 overflow-y-auto border-ink/80 bg-paper-2/50 p-4 pt-6 lg:w-[380px] lg:border-l-2">
-            <CameraFeed plan={plan} />
+          <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-ink/80 bg-paper-2/50 p-4 lg:w-[380px] lg:border-l-2 [&>*]:shrink-0">
             <StatsPanel />
-            <MissionControls building={client!.getBuilding()} />
-            <EventLog />
+            <MotorsCard />
+            <PanelTabs />
+            {panel === 'drive' ? <DrivePanel /> : <MissionControls building={client!.getBuilding()} />}
+            <DemoTools />
+            <ActivityPanel plan={plan} cameraUrl={client?.isSimulated ? undefined : cameraUrl()} />
+            <Shortcuts />
           </aside>
         </main>
       )}

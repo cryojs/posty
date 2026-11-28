@@ -20,9 +20,8 @@ export function MissionControls({ building }: { building: Building }) {
     returnHome,
     setClickMode,
     simSpeed,
-    setSimSpeed,
-    demo,
   } = useRobot();
+  const motorsOff = !!snapshot?.motors && !snapshot.motors.armed;
   const status = snapshot?.status;
   const trip = snapshot?.trip ?? null;
   const active = status === 'navigating' || status === 'blocked' || status === 'awaiting_elevator';
@@ -85,12 +84,15 @@ export function MissionControls({ building }: { building: Building }) {
             )}
           </div>
           <button
-            disabled={!pendingGoal || !previewPath}
+            disabled={!pendingGoal || !previewPath || motorsOff}
             onClick={sendPending}
             className="btn-stamp mt-2 w-full justify-center py-2 text-base"
           >
             {active && pendingGoal ? 'change of plans, go here' : `send ${name}!`}
           </button>
+          {motorsOff && pendingGoal && (
+            <p className="mt-1 font-hand text-lg leading-tight text-mail-red">turn the motors on first.</p>
+          )}
         </div>
       </div>
 
@@ -103,44 +105,14 @@ export function MissionControls({ building }: { building: Building }) {
         </button>
       </div>
 
-      {demo && client?.setTimeScale && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-hand text-xl text-ink">sim speed</span>
-          <div className="flex overflow-hidden rounded-[8px_11px_7px_10px] border-2 border-ink bg-card text-sm">
-            {[1, 3, 10].map((x) => (
-              <button
-                key={x}
-                onClick={() => setSimSpeed(x)}
-                className={`px-2.5 py-0.5 font-mono font-bold ${simSpeed === x ? 'bg-ink text-card' : 'text-ink hover:bg-marker'}`}
-              >
-                {x}×
-              </button>
-            ))}
-          </div>
-        </div>
+      {client?.setPose && (
+        <button
+          onClick={() => setClickMode(clickMode === 'pose' ? 'navigate' : 'pose')}
+          className={`w-full text-left font-hand text-lg leading-tight ${clickMode === 'pose' ? 'text-mail-blue' : 'text-ink-soft hover:text-ink'}`}
+        >
+          {clickMode === 'pose' ? '× never mind, keep the old position' : `${name} lost? set where it is on the map`}
+        </button>
       )}
-
-      {demo && client?.addObstacle && (
-        <div className="flex items-center justify-between">
-          <label className="flex cursor-pointer items-center gap-2 font-hand text-xl text-ink">
-            <input
-              type="checkbox"
-              checked={clickMode === 'obstacle'}
-              onChange={(e) => setClickMode(e.target.checked ? 'obstacle' : 'navigate')}
-              className="h-4 w-4 accent-mail-red"
-            />
-            mess with {name} (drop boxes)
-          </label>
-          {(snapshot?.obstacles.length ?? 0) > 0 && (
-            <button onClick={() => client.clearObstacles?.()} className="font-hand text-lg text-ink-soft hover:text-mail-red">
-              tidy up ({snapshot!.obstacles.length})
-            </button>
-          )}
-        </div>
-      )}
-      <p className="font-mono text-[10px] leading-relaxed text-ink-faint">
-        keys: 1–0 pick a room · ⏎ send · space stop · esc never mind · h home · f follow · wasd look around
-      </p>
     </section>
   );
 }

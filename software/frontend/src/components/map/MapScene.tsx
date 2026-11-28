@@ -155,6 +155,7 @@ function Toolbar({ view, setView, hasPlan }: { view: View; setView: (v: View) =>
   const layers = useRobot((s) => s.layers);
   const setLayer = useRobot((s) => s.setLayer);
   const resetLidar = useRobot((s) => s.resetLidar);
+  const [layersOpen, setLayersOpen] = useState(false);
   const keys = (Object.keys(LAYER_COPY) as (keyof Layers)[]).filter((k) => hasPlan || k !== 'plan');
   return (
     <div className="pointer-events-auto flex flex-wrap items-center gap-2">
@@ -175,19 +176,33 @@ function Toolbar({ view, setView, hasPlan }: { view: View; setView: (v: View) =>
         ))}
       </div>
       <FollowButton />
-      <div className="flex items-center gap-3 rounded-[9px_12px_8px_11px] border-2 border-ink bg-card px-2.5 py-0.5 shadow-[2px_2px_0_var(--color-ink)]">
-        {keys.map((k) => (
-          <label key={k} title={LAYER_COPY[k].hint} className="flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-ink">
-            <input type="checkbox" checked={layers[k]} onChange={(e) => setLayer(k, e.target.checked)} className="h-3.5 w-3.5 accent-mail-blue" />
-            {LAYER_COPY[k].label}
-          </label>
-        ))}
-        {layers.lidar && (
-          <button onClick={resetLidar} className="text-sm text-ink-soft hover:text-mail-red" title="Forget what the lidar has mapped and start over">
-            <span className="inline-flex items-center gap-1">
-              <RedoIcon className="text-[13px]" /> re-map
-            </span>
-          </button>
+      <div className="relative">
+        <button
+          onClick={() => setLayersOpen((o) => !o)}
+          aria-expanded={layersOpen}
+          className="rounded-[9px_12px_8px_11px] border-2 border-ink bg-card px-3 py-1 text-sm font-semibold text-ink shadow-[2px_2px_0_var(--color-ink)] hover:bg-marker"
+        >
+          layers ▾
+        </button>
+        {layersOpen && (
+          <div className="absolute left-0 top-full z-10 mt-1.5 w-56 space-y-1.5 rounded-[9px_12px_8px_11px] border-2 border-ink bg-card p-2.5 shadow-[3px_3px_0_var(--color-ink)]">
+            {keys.map((k) => (
+              <label key={k} className="flex cursor-pointer items-start gap-2 text-sm text-ink">
+                <input type="checkbox" checked={layers[k]} onChange={(e) => setLayer(k, e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-mail-blue" />
+                <span>
+                  <span className="font-semibold">{LAYER_COPY[k].label}</span>
+                  <span className="block text-xs text-ink-soft">{LAYER_COPY[k].hint}</span>
+                </span>
+              </label>
+            ))}
+            {layers.lidar && (
+              <button onClick={resetLidar} className="text-sm text-ink-soft hover:text-mail-red">
+                <span className="inline-flex items-center gap-1">
+                  <RedoIcon className="text-[13px]" /> forget the lidar map and start over
+                </span>
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>
@@ -197,6 +212,7 @@ function Toolbar({ view, setView, hasPlan }: { view: View; setView: (v: View) =>
 export function MapScene({ plan }: { plan: FloorPlan }) {
   const [view, setView] = useState<View>('3d');
   const clickMode = useRobot((s) => s.clickMode);
+  const poseAnchor = useRobot((s) => s.poseAnchor);
   const labels = useRef(new Map<string, HTMLElement>());
   const client = useRobot((s) => s.client);
   const large = isLargeMap(plan);
@@ -230,11 +246,15 @@ export function MapScene({ plan }: { plan: FloorPlan }) {
 
       <div className="pointer-events-none absolute left-3 right-3 top-3 flex flex-col items-start gap-2">
         <Toolbar view={view} setView={setView} hasPlan={!!plan.planImage} />
-        <p className="rounded-sm bg-card/85 px-1.5 font-hand text-xl leading-tight text-ink-soft">
-          {clickMode === 'obstacle'
-            ? 'click the floor to drop a box in the way'
-            : `click a room or any spot to plan a trip · double-click to send ${name} · drag or WASD to look around`}
-        </p>
+        {clickMode !== 'navigate' && (
+          <p className="rounded-sm bg-marker px-1.5 font-hand text-xl leading-tight text-ink">
+            {clickMode === 'obstacle'
+              ? 'click the floor to drop a box in the way'
+              : poseAnchor
+                ? `now click the way ${name} is facing`
+                : `click where ${name} is standing`}
+          </p>
+        )}
       </div>
 
       {view === '3d' && (

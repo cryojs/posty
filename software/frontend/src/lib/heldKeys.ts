@@ -37,11 +37,23 @@ function install() {
   window.addEventListener('blur', () => held.clear());
 }
 
+/** While the robot is being driven by keyboard, WASD belongs to it, not the camera. */
+let cameraKeys = true;
+export function setCameraKeys(on: boolean) {
+  cameraKeys = on;
+}
+
 /**
  * Current move direction from WASD / arrow keys: x = right, y = forward (up),
  * each -1..1, plus whether Shift (fast) is held. {0, 0} when nothing is pressed.
+ * Camera panning reads this; it stays still while the keys drive the robot.
  */
 export function moveInput(): { x: number; y: number; fast: boolean } {
+  return cameraKeys ? keyInput() : { x: 0, y: 0, fast: false };
+}
+
+/** The raw WASD / arrow direction, for driving the robot. */
+export function keyInput(): { x: number; y: number; fast: boolean } {
   install();
   let x = 0;
   let y = 0;
