@@ -42,9 +42,9 @@ This profile is for University of Toronto UTORid accounts. The ESP32 joins the 2
 After flashing, stop the wheels and close other programs using the ESP32 serial port. Run the provisioning tool with the actual device path. It prompts locally for the UTORid and password and saves the profile in the ESP32's flash. Power-cycle the ESP32 after saving.
 
 ```sh
-python3 hardware/tools/drive-bench/eduroam.py /dev/ttyUSB0 configure
-python3 hardware/tools/drive-bench/eduroam.py /dev/ttyUSB0 status
-python3 hardware/tools/drive-bench/eduroam.py /dev/ttyUSB0 forget
+python3 tools/drive-bench/eduroam.py /dev/ttyUSB0 configure
+python3 tools/drive-bench/eduroam.py /dev/ttyUSB0 status
+python3 tools/drive-bench/eduroam.py /dev/ttyUSB0 forget
 ```
 
 `status` prints the eduroam IP address when connected. Open that address with `http://` to reach the drive page from eduroam if the network allows traffic between clients. Anyone who can reach that address can operate the drive page without a login. `forget` removes the saved profile. Power-cycle after forgetting to end the active eduroam connection. The ESP32 uses a single radio, so the HotelBot hotspot follows eduroam's channel while connected.
@@ -91,9 +91,9 @@ For USB tuning, enable `log on` for CSV output containing target RPM, measured R
 [bench.py](../../tools/drive-bench/bench.py) can run speed steps and capture CSV traces from the computer connected to the ESP32. Install the dependencies from [requirements.txt](../../tools/drive-bench/requirements.txt) and close the serial monitor before opening the program. Use the actual ESP32 serial port.
 
 ```sh
-python3 hardware/tools/drive-bench/bench.py /dev/ttyUSB0 status
-python3 hardware/tools/drive-bench/bench.py /dev/ttyUSB0 step right --rpm 30 --ms 3000 --csv right-step.csv --wheels-lifted
-python3 hardware/tools/drive-bench/bench.py /dev/ttyUSB0 pid right 0.005 0 0 --save
+python3 tools/drive-bench/bench.py /dev/ttyUSB0 status
+python3 tools/drive-bench/bench.py /dev/ttyUSB0 step right --rpm 30 --ms 3000 --csv right-step.csv --wheels-lifted
+python3 tools/drive-bench/bench.py /dev/ttyUSB0 pid right 0.005 0 0 --save
 ```
 
 Lift and secure both wheels before a step. A step turns one wheel forward for at most four seconds at up to 40 RPM and 35% PWM. The Hall fault stop stays active, and a lost USB heartbeat stops the test after 350 ms. The phone joystick is locked during the step, and its **Stop** button can end the test.
@@ -103,8 +103,8 @@ Lift and secure both wheels before a step. A step turns one wheel forward for at
 [plot.py](../../tools/drive-bench/plot.py) shows target and estimated RPM, signed tracking error, P/I/D contributions in PWM percentage points, and applied throttle as a percentage of full duty. Saved bench CSVs still show speed, error and throttle. PID term traces require the extended telemetry from `log pid`.
 
 ```sh
-python3 hardware/tools/drive-bench/plot.py --port /dev/ttyUSB0 --window 10
-python3 hardware/tools/drive-bench/plot.py --csv right-step.csv
+python3 tools/drive-bench/plot.py --port /dev/ttyUSB0 --window 10
+python3 tools/drive-bench/plot.py --csv right-step.csv
 ```
 
 Close any serial terminal or bench program using the same port before launching the live view. Release the joystick before changing gains. Enter Kp, Ki and Kd for either wheel and select **Apply**. Use **Read gains** to reload the controller's values and **Save applied** to persist them across a reboot. The plotter enables telemetry over USB and sends no motion commands.
