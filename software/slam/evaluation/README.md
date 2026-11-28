@@ -69,6 +69,19 @@ python -m pytest -q tests              # checks on the harness itself
 One run takes about 3 minutes (bags replay at 4× speed); runs in parallel are
 isolated with `ROS_DOMAIN_ID`.
 
+**To watch SLAM work** (RViz window: map being drawn, current lidar scan in red,
+pose graph and loop closures), replay any scenario or a real robot recording:
+
+```bash
+bash watch.sh ~/hotelslam_runs/bags/baseline 4     # 4 = playback speed
+bash watch.sh ~/hotelslam_runs/bags/wheel_slip 4   # watch drift, then a loop closure snap it back
+```
+
+The same view works live on the robot: on a laptop on the robot's network, run
+`rviz2 -d $(ros2 pkg prefix hotelbot_slam)/share/hotelbot_slam/config/slam.rviz`.
+It also has RViz's "2D Pose Estimate" and "Nav2 Goal" tools. On WSL, if the
+RViz window never appears, run `wsl --shutdown` in PowerShell and try again.
+
 ## Results
 
 All tables: [results/results.md](results/results.md). One picture per scenario: [results/plots/](results/plots/).
