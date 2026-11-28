@@ -21,6 +21,7 @@ class Rosbridge:
         self.replies = {}           # service call id -> [event, reply]
         self.on_action = None       # called with (op, goal_id, message) for action feedback/results
         self.ids = itertools.count(1)
+        self.advertised = {}        # topic -> type we publish on it
         self.changed = threading.Condition()
 
     @property
@@ -37,6 +38,19 @@ class Rosbridge:
         threading.Thread(target=self._read_forever, args=(self.ws,), daemon=True).start()
         for topic, msg_type in subscriptions.items():
             self._send(op='subscribe', topic=topic, type=msg_type, queue_length=1)
+        for topic, msg_type in self.advertised.items():  # again after a reconnect
+            self._send(op='advertise', topic=topic, type=msg_type)
+
+    def advertise(self, topic, msg_type):
+        """Say we will publish on a topic (rosbridge creates the ROS publisher now, not on the first message)."""
+        if self.advertised.get(topic) != msg_type:
+            self.advertised[topic] = msg_type
+            if self.ws:
+                self._send(op='advertise', topic=topic, type=msg_type)
+
+    def publish(self, topic, msg_type, msg):
+        self.advertise(topic, msg_type)
+        self._send(op='publish', topic=topic, msg=msg)
 
     def close(self):
         if self.ws:

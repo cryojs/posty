@@ -8,7 +8,9 @@ line, and /initialpose moves it. No walls and no lidar, but there is one
 invisible box 2 m behind the dock (BOX), out of the way of every room's
 route: the pretend collision check slows the robot near it and stops it 15 cm
 short, and says so on /teleop_collision_state and /nav_collision_state like
-Nav2's Collision Monitor. Reverse straight back from the dock to see it. It also serves a test-card
+Nav2's Collision Monitor. Reverse straight back from the dock to see it. Anything a client
+publishes on another topic (e.g. /web/voice from software/voice) reaches every client subscribed
+to it, like a real ROS topic. It also serves a test-card
 webcam stream where web_video_server would (http://localhost:8080/stream), so
 the camera tab can be checked too (needs Pillow; skipped without it).
 
@@ -37,6 +39,8 @@ STOP_REACH = 0.385  # ... and how far ahead of the axle it reaches
 SLOW_REACH = 1.0    # roughly where FootprintApproach starts slowing at teleop speeds
 # nav2_msgs/CollisionMonitorState action_type
 NONE, STOP, APPROACH = 0, 1, 3
+
+CLIENTS = {}  # websocket -> the topics it subscribes to, so one client's publish reaches the others
 
 
 class FakeRobot:
@@ -94,8 +98,19 @@ class FakeRobot:
                 'faults': [], 'problem': self.problem, 'source': self.source}
 
 
+async def relay(topic, msg):
+    """A topic the fake robot doesn't handle itself: pass it on to whoever subscribes."""
+    for client, topics in list(CLIENTS.items()):
+        if topic in topics:
+            try:
+                await client.send(json.dumps({'op': 'publish', 'topic': topic, 'msg': msg}))
+            except websockets.ConnectionClosed:
+                pass
+
+
 async def serve(ws, robot):
     subs = set()
+    CLIENTS[ws] = subs
 
     async def send(message):
         await ws.send(json.dumps(message))
@@ -161,6 +176,8 @@ async def serve(ws, robot):
                 p = m['msg']['pose']['pose']
                 robot.x, robot.y = p['position']['x'], p['position']['y']
                 robot.theta = 2 * math.atan2(p['orientation']['z'], p['orientation']['w'])
+            elif op == 'publish':
+                await relay(m['topic'], m['msg'])
             elif op == 'call_service':
                 if m['service'] == '/drive/arm':
                     robot.armed, robot.problem = True, ''
@@ -181,6 +198,7 @@ async def serve(ws, robot):
     except websockets.ConnectionClosed:
         pass
     finally:
+        CLIENTS.pop(ws, None)
         tick.cancel()
 
 

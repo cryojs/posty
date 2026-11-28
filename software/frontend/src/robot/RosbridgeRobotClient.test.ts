@@ -200,6 +200,16 @@ describe('RosbridgeRobotClient', () => {
     });
   });
 
+  it('passes on voice commands from VoiceOS (/web/voice)', async () => {
+    const { client, socket } = await connected();
+    expect(socket.ops('subscribe').map((m) => m.topic)).toContain('/web/voice');
+    const heard: string[] = [];
+    client.onVoice((c) => heard.push(`${c.tool}:${c.place}:${c.ok}`));
+    socket.json('/web/voice', { tool: 'deliver_to', said: 'room b', ok: true, reply: 'On my way to Room B.', place: 'Room B' });
+    socket.topic('/web/voice', { data: 'garbled' });
+    expect(heard).toEqual(['deliver_to:Room B:true']);
+  });
+
   it('resubscribes after the connection drops', async () => {
     const { socket } = await connected();
     socket.close();

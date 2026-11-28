@@ -29,6 +29,20 @@ Each tool's description tells VoiceOS's agent when to use it. The tools talk to 
 robot over rosbridge, exactly like the control room. Destinations are in floor-plan
 coordinates and are converted with the robot's `/web/alignment`.
 
+Every command, and what Posty said back, is also published on `/web/voice`
+(`std_msgs/String`, JSON) so the control room can show it. Judges watching the screen
+see a "Posty heard: take this to Room B" banner over the map, a **voice** tab with the
+recent commands, and microphone entries in the logbook:
+
+```json
+{"tool": "deliver_to", "said": "room b", "ok": true, "place": "Room B",
+ "reply": "On my way to Room B, about 14 m away.", "stamp": 1764300000.1}
+```
+
+Refusals show too (`"ok": false`, e.g. "motors are off"). In `/demo`, where there's no
+VoiceOS, the voice tab has buttons and a text box that run the same five tools on
+the simulator (`software/frontend/src/robot/voice.ts`).
+
 Only the Python standard library is used, so there's nothing to install.
 
 | File | What it does |
@@ -64,6 +78,9 @@ own terminal, from the repo root.
    py -3 posty_voice.py try deliver_to "room b"     # follows the trip until it arrives
    py -3 posty_voice.py try where_is_posty
    py -3 posty_voice.py try stop_posty
+   ```
+   Each one pops up a "Posty heard…" banner over the map in the control room you
+   opened in step 2, and shows in its **voice** tab.
    ```
 4. **With VoiceOS:** see [Set up VoiceOS on Windows](#set-up-voiceos-on-windows) below.
 5. **Automated tests:**
