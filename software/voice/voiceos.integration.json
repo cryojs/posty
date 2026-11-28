@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "id": "com.postybot.posty",
+  "version": "1.0.0",
+  "name": "Posty",
+  "summary": "Send Posty, the delivery robot, to a room by voice.",
+  "description": "Talk to Posty, the delivery robot: send it to a room, ask where it is, stop it or send it home. It drives through the robot's own navigation, the same as the Posty control room. Its motors must be turned on in the control room first.",
+  "categories": ["Productivity"],
+  "supportedPlatforms": ["win32", "darwin"],
+  "publisher": { "id": "postybot", "name": "Posty Bot team" },
+  "runtime": { "kind": "local-mcp", "command": "py", "args": ["-3", "posty_voice.py"] },
+  "permissions": [],
+  "preferences": [
+    {
+      "name": "POSTY_ROBOT_URL",
+      "title": "Robot address",
+      "type": "text",
+      "default": "ws://localhost:9090",
+      "description": "rosbridge on the robot: ws://<pi>:9090. Use ws://localhost:9090 for the fake robot."
+    }
+  ],
+  "asr": { "vocabulary": ["Posty", "Posty Bot", "atrium", "north lobby", "south corridor", "hall C", "hall D"] },
+  "intents": [
+    {
+      "name": "deliver",
+      "tool": "deliver_to",
+      "description": "Send Posty the delivery robot to a named place. Speech may write Posty as Postie or Posti.",
+      "utterances": { "en": [
+        "Posty take this to {destination}", "Posty go to {destination}", "Send Posty to {destination}",
+        "Tell Posty to go to {destination}", "Have Posty deliver this to {destination}",
+        "Deliver this to {destination} with Posty"
+      ] },
+      "slots": { "destination": { "type": "string", "required": true, "examples": ["room B", "the atrium"] } }
+    },
+    {
+      "name": "where",
+      "tool": "where_is_posty",
+      "description": "Where Posty the delivery robot is and what it is doing.",
+      "utterances": { "en": ["Where's Posty", "Where is Posty", "What is Posty doing", "Is my delivery there yet"] }
+    },
+    {
+      "name": "stop",
+      "tool": "stop_posty",
+      "description": "Stop Posty the delivery robot right now.",
+      "utterances": { "en": ["Posty stop", "Stop Posty", "Stop the robot", "Cancel the delivery"] }
+    },
+    {
+      "name": "home",
+      "tool": "send_posty_home",
+      "description": "Send Posty the delivery robot back to its dock.",
+      "utterances": { "en": ["Posty go home", "Send Posty home", "Posty come back"] }
+    },
+    {
+      "name": "places",
+      "tool": "list_destinations",
+      "description": "The places Posty can deliver to.",
+      "utterances": { "en": ["Where can Posty go", "Which rooms can Posty deliver to"] }
+    }
+  ],
+  "tools": [
+    {
+      "name": "deliver_to",
+      "title": "Send Posty",
+      "description": "Send Posty, the delivery robot, to deliver something to a named place: North Lobby, Room A, Room B, Room G, Room H, Hall C, Hall D, Atrium, Room E, Room F, South Corridor.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "destination": { "type": "string", "description": "Where to go, e.g. \"room B\" or \"the atrium\"." } },
+        "required": ["destination"]
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Send Posty",
+          "children": [ { "type": "textField", "bind": "{{destination}}", "label": "Deliver to" } ],
+          "footer": [ { "type": "actions", "items": [
+            { "label": "Cancel", "role": "cancel" },
+            { "label": "Send Posty", "role": "confirm", "color": "accent" }
+          ] } ]
+        }
+      }
+    },
+    {
+      "name": "where_is_posty",
+      "title": "Where's Posty",
+      "description": "Where Posty, the delivery robot, is now, where it is driving to, how far it has left, and whether its motors are on.",
+      "annotations": { "readOnlyHint": true },
+      "inputSchema": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "stop_posty",
+      "title": "Stop Posty",
+      "description": "Stop Posty, the delivery robot, immediately: cancels its trip and turns its motors off.",
+      "inputSchema": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "send_posty_home",
+      "title": "Send Posty home",
+      "description": "Send Posty, the delivery robot, back to its dock in the north lobby.",
+      "inputSchema": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "list_destinations",
+      "title": "Posty's places",
+      "description": "The places Posty, the delivery robot, can deliver to.",
+      "annotations": { "readOnlyHint": true },
+      "inputSchema": { "type": "object", "properties": {} }
+    }
+  ]
+}
