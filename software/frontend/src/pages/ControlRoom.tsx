@@ -5,11 +5,13 @@ import { BRAND } from '../brand';
 import { Launch } from '../components/Launch';
 import { Logo } from '../components/doodles';
 import { ActivityPanel } from '../components/dashboard/ActivityPanel';
+import { CameraFeed } from '../components/dashboard/CameraFeed';
 import { DemoTools } from '../components/dashboard/DemoTools';
 import { DrivePanel } from '../components/dashboard/DrivePanel';
 import { MissionControls } from '../components/dashboard/MissionControls';
 import { MotorsCard } from '../components/dashboard/MotorsCard';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
+import { VoiceBanner } from '../components/dashboard/Voice';
 import { PlanLanding } from '../components/locate/PlanLanding';
 import { MapScene } from '../components/map/MapScene';
 import { type Panel, rosbridgeUrl, useRobot } from '../robot/store';
@@ -241,16 +243,18 @@ export function ControlRoom({ demo }: { demo: boolean }) {
 
       {plan && (
         <main data-floor={floor} className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <div ref={mapPanel} className="h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
+          <div ref={mapPanel} className="relative h-[55vh] min-h-0 shrink-0 lg:h-auto lg:flex-1">
             <MapScene plan={plan} />
+            <VoiceBanner />
           </div>
           <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-ink/80 bg-paper-2/50 p-4 lg:w-[380px] lg:border-l-2 [&>*]:shrink-0">
+            <CameraFeed plan={plan} streamUrl={client?.isSimulated ? undefined : cameraUrl()} />
             <StatsPanel />
             <MotorsCard />
             <PanelTabs />
             {panel === 'drive' ? <DrivePanel /> : <MissionControls building={client!.getBuilding()} />}
             <DemoTools />
-            <ActivityPanel plan={plan} cameraUrl={client?.isSimulated ? undefined : cameraUrl()} />
+            <ActivityPanel />
             <Shortcuts />
           </aside>
         </main>

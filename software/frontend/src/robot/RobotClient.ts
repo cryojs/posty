@@ -1,3 +1,4 @@
+import type { VoiceCommand } from './voice';
 import type { Building, FloorPlan, Goal, LaserScan, LogEntry, Point2D, Pose2D, RobotSnapshot } from './types';
 
 /**
@@ -23,6 +24,8 @@ export interface RobotClient {
   onLog(listener: (e: LogEntry) => void): () => void;
   /** 2D lidar scans (~10 Hz), like the /scan topic. */
   onScan?(listener: (scan: LaserScan) => void): () => void;
+  /** Voice commands from VoiceOS (software/voice publishes them on /web/voice), and what the robot said back. */
+  onVoice?(listener: (command: VoiceCommand) => void): () => void;
 
   /**
    * Plan a route without moving — used for the preview line. Null if unreachable.
