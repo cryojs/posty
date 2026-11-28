@@ -230,6 +230,15 @@ def serve_camera(robot, port):
             pass
 
         def do_GET(self):
+            if self.path == '/':
+                # like web_video_server's topic list, which the camera feed uses to check the Pi is up
+                body = b'<html><body><ul><li>/image_raw</li></ul></body></html>'
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/html')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if not self.path.startswith('/stream'):
                 self.send_error(404)
                 return
