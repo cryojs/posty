@@ -156,6 +156,50 @@ describe('RosbridgeRobotClient', () => {
     expect(logs.some((l) => l.includes('left_stall'))).toBe(true);
   });
 
+  describe('collision check', () => {
+    const state = (action_type: number, polygon_name: string) => ({ action_type, polygon_name });
+
+    it('subscribes to both Collision Monitor states', async () => {
+      const { socket } = await connected();
+      const topics = socket.ops('subscribe').map((m) => m.topic);
+      expect(topics).toContain('/teleop_collision_state');
+      expect(topics).toContain('/nav_collision_state');
+    });
+
+    it('says why remote control stopped, logs it once, and clears when driving stops', async () => {
+      const { client, socket, snap, logs } = await connected();
+      socket.json('/drive/state', ARMED);
+      client.teleop(0.2, 0);
+      socket.topic('/teleop_collision_state', state(1, 'MarginStop'));
+      socket.topic('/teleop_collision_state', state(1, 'MarginStop'));
+      expect(snap().safety).toMatchObject({ action: 'stop', reason: 'stopped: something too close', zone: 'MarginStop' });
+      expect(logs.filter((l) => l === 'stopped: something too close')).toHaveLength(1);
+      client.teleop(0, 0);
+      expect(snap().safety).toBeNull();
+    });
+
+    it('ignores a leftover state from a source that is not driving', async () => {
+      const { socket, snap } = await connected();
+      socket.json('/drive/state', ARMED);
+      socket.topic('/nav_collision_state', state(1, 'MarginStop'));
+      expect(snap().safety).toBeNull();
+    });
+
+    it('shows Nav2 slowing down during a delivery, and a quiet lidar as a stop', async () => {
+      const { client, socket, snap } = await connected();
+      socket.json('/drive/state', ARMED);
+      const dock = building.floors[0].dock;
+      socket.json('/web/pose', { x: dock.x, y: dock.y, theta: 0, stamp: 1 });
+      expect(await client.sendGoal({ position: { x: dock.x + 1, y: dock.y }, label: 'Lab' })).toBe(true);
+      socket.topic('/nav_collision_state', state(3, 'FootprintApproach'));
+      expect(snap().safety).toMatchObject({ action: 'slow', reason: 'slowing: obstacle ahead' });
+      socket.topic('/nav_collision_state', state(1, 'invalid source'));
+      expect(snap().safety).toMatchObject({ action: 'stop', cause: 'lidar', reason: 'stopped: lidar not seen for 1 s' });
+      client.cancel();
+      expect(snap().safety).toBeNull();
+    });
+  });
+
   it('resubscribes after the connection drops', async () => {
     const { socket } = await connected();
     socket.close();
