@@ -68,3 +68,15 @@ On Windows, the repo's READMEs use `py -3` instead of `python3`.
 - Keep the status tables in `docs/system.md` (and `src/pages/HowItWorks.tsx` statuses) current when a link starts working.
 - The robot's public name comes from `software/frontend/src/brand.ts`.
 - Work is tracked in GitHub Issues on otterbox901/tx26-delivery-bot.
+
+## Team workflow
+
+The team is first-year university students on a hackathon deadline, and most are new to git and group projects. Explain git and GitHub steps in plain words. When the person needs to do something themselves, say exactly what to click or type, and why.
+
+Several teammates may each be using Claude Code at once. Sessions can't see each other, so GitHub is how everyone knows who is doing what:
+
+1. **Before starting a task**, pull `main` and check for existing work: open issues and their assignees, open and draft PRs, and recently pushed branches (`gh issue list`, `gh pr list`, `git fetch` then `git branch -r`). If someone else is already assigned, or a branch or PR covers the task, stop and tell the person instead of starting a duplicate.
+2. **Claim the task.** Make sure an issue exists and is assigned to the person, and suggest they also say so in the group chat.
+3. **One branch per task.** Push it and open a draft PR early, linking the issue (`Closes #N`), so teammates can see the work in progress.
+4. **Keep PRs small and merge them soon.** Merge only when every check in `.github/workflows/checks.yml` is green; a red ✗ means fix first. After merging, delete the branch and pull `main`.
+5. **Never push to, rebase or delete a teammate's branch** without asking them.
