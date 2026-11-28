@@ -26,6 +26,12 @@ const PREVIEW_REFRESH_MS = 1000;
 const BUILDING = import.meta.env.VITE_MAP === 'placeholder' ? placeholderBuilding : engBuilding;
 const ROBOT_RADIUS = import.meta.env.VITE_MAP === 'placeholder' ? 0 : 0.2;
 
+/** ?robot=ws://pi:9090 in the address bar beats VITE_ROSBRIDGE_URL, so one build can reach any robot. */
+export function rosbridgeUrl(): string {
+  const fromQuery = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('robot') : null;
+  return fromQuery || import.meta.env.VITE_ROSBRIDGE_URL || 'ws://localhost:9090';
+}
+
 interface RobotStore {
   client: RobotClient | null;
   snapshot: RobotSnapshot | null;
@@ -100,7 +106,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       try {
         client =
           mode === 'ros'
-            ? createRosbridgeClient(import.meta.env.VITE_ROSBRIDGE_URL ?? 'ws://localhost:9090')
+            ? createRosbridgeClient(rosbridgeUrl(), BUILDING, { robotRadius: ROBOT_RADIUS || 0.25 })
             : new SimRobotClient(BUILDING, { robotRadius: ROBOT_RADIUS });
       } catch (e) {
         set({ error: (e as Error).message });

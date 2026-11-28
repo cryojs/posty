@@ -1,10 +1,9 @@
-import { planPath as astarPlan } from '../lib/astar';
+import { planOnGrid } from '../lib/plan';
 import {
   type Cell,
   distance,
   inflate,
   isBlocked,
-  nearestFree,
   pathLength,
   withBlockedCells,
   worldToCell,
@@ -45,6 +44,10 @@ export interface SimOptions {
 }
 
 const ARRIVE_TOLERANCE = 0.08;
+/** remote control stops when the page stops sending, like the real robot's bridge */
+const TELEOP_TIMEOUT_MS = 500;
+const TELEOP_MAX_SPEED = 0.35;
+const TELEOP_MAX_TURN = 1.2;
 
 function angleDiff(a: number, b: number): number {
   let d = a - b;
@@ -80,6 +83,8 @@ export class SimRobotClient implements RobotClient {
   private obstacleSeq = 0;
   private rideLeft = 0;
   private timeScale = 1;
+  /** latest remote-control command; it lapses TELEOP_TIMEOUT_MS after the last call */
+  private teleopCmd = { v: 0, w: 0, at: -Infinity };
   private scanListeners = new Set<(s: LaserScan) => void>();
   private scanDue = 0;
   /** per-floor caches, dropped whenever obstacles change */
@@ -116,6 +121,7 @@ export class SimRobotClient implements RobotClient {
       battery: 0.92,
       odometer: 0,
       obstacles: [],
+      motors: null,
     };
   }
 
@@ -249,21 +255,7 @@ export class SimRobotClient implements RobotClient {
   }
 
   private planOn(floor: number, from: Point2D, to: Point2D): Point2D[] | null {
-    const g = this.costGrid(floor);
-    // points a little inside the inflated zone (next to a wall) snap to the nearest free cell
-    const snap = Math.max(1, Math.ceil(0.6 / g.resolution));
-    const sc = worldToCell(g, from);
-    const tc = worldToCell(g, to);
-    // a goal on a real wall or box is unreachable; only the inflated margin gets snapped
-    if (isBlocked(this.rawGrid(floor), tc)) return null;
-    const s = nearestFree(g, sc, snap);
-    const t = nearestFree(g, tc, snap);
-    if (!s || !t) return null;
-    const start = s === sc ? from : cellToWorld(g, s);
-    const goal = t === tc ? to : cellToWorld(g, t);
-    const path = astarPlan(g, start, goal);
-    if (!path) return null;
-    return start === from ? path : [{ ...from }, ...path];
+    return planOnGrid(this.rawGrid(floor), this.costGrid(floor), from, to);
   }
 
   private findElevator(from: number, to: number): Elevator | undefined {
@@ -295,7 +287,7 @@ export class SimRobotClient implements RobotClient {
       this.log('error', `there is no floor ${floor}`, 'unreachable');
       return false;
     }
-    if (this.state.battery <= 0.02) {
+    if ((this.state.battery ?? 1) <= 0.02) {
       this.log('error', 'too tired to go, battery is almost empty', 'battery', this.here());
       return false;
     }
@@ -343,6 +335,52 @@ export class SimRobotClient implements RobotClient {
     } else {
       this.log('info', `off to ${name} (${this.state.distanceRemaining.toFixed(1)} m)`, 'depart', goal.position, floor);
     }
+    this.emit();
+    return true;
+  }
+
+  teleop(linear: number, angular: number): void {
+    const moving = linear !== 0 || angular !== 0;
+    const { status } = this.state;
+    if (moving && (status === 'navigating' || status === 'blocked' || status === 'awaiting_elevator')) {
+      this.state = { ...this.state, status: 'idle', goal: null, trip: null, path: [], eta: null, distanceRemaining: 0 };
+      this.log('warn', 'taking over by remote control, delivery called off', 'stop', this.here());
+    }
+    if (status === 'riding') return;
+    this.teleopCmd = {
+      v: Math.max(-TELEOP_MAX_SPEED, Math.min(TELEOP_MAX_SPEED, linear)),
+      w: Math.max(-TELEOP_MAX_TURN, Math.min(TELEOP_MAX_TURN, angular)),
+      at: performance.now(),
+    };
+  }
+
+  /** One remote-control step: turn, then roll forward unless that would hit a wall or a box. */
+  private teleopStep(dt: number): boolean {
+    const fresh = performance.now() - this.teleopCmd.at < TELEOP_TIMEOUT_MS;
+    const { v, w } = fresh ? this.teleopCmd : { v: 0, w: 0 };
+    const s = this.state;
+    if (!fresh && s.status !== 'driving') return false;
+    if (!fresh || (v === 0 && w === 0)) {
+      if (s.status === 'driving' || s.speed !== 0) {
+        this.state = { ...s, status: s.status === 'driving' ? 'idle' : s.status, speed: 0 };
+        this.emit();
+      }
+      return s.status === 'driving';
+    }
+    const theta = s.pose.theta + w * dt;
+    const next = { x: s.pose.x + Math.cos(theta) * v * dt, y: s.pose.y + Math.sin(theta) * v * dt };
+    const grid = this.costGrid(s.floor);
+    const blocked = isBlocked(grid, worldToCell(grid, next));
+    const travel = blocked ? 0 : Math.abs(v * dt);
+    this.state = {
+      ...s,
+      status: 'driving',
+      goal: null,
+      pose: blocked ? { ...s.pose, theta } : { ...next, theta },
+      speed: blocked ? 0 : Math.abs(v),
+      battery: Math.max(0, (s.battery ?? 1) - travel * this.opts.batteryPerMeter),
+      odometer: s.odometer + travel,
+    };
     this.emit();
     return true;
   }
@@ -485,6 +523,8 @@ export class SimRobotClient implements RobotClient {
       return;
     }
 
+    if (this.teleopStep(dt)) return;
+
     if (s.status !== 'navigating' || s.path.length < 2) {
       if (s.speed !== 0) {
         this.state = { ...s, speed: 0 };
@@ -523,7 +563,7 @@ export class SimRobotClient implements RobotClient {
     path[0] = { x, y };
 
     const distanceRemaining = pathLength(path);
-    const battery = Math.max(0, s.battery - travel * this.opts.batteryPerMeter);
+    const battery = Math.max(0, (s.battery ?? 1) - travel * this.opts.batteryPerMeter);
     this.state = {
       ...s,
       pose: { x, y, theta },

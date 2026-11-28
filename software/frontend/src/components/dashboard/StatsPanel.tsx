@@ -25,7 +25,7 @@ export function StatsPanel() {
   const speedUp = useRobot((st) => (st.demo ? st.simSpeed : 1));
   if (!s) return null;
   const st = STATUS_COPY[s.status];
-  const batteryPct = Math.round(s.battery * 100);
+  const batteryPct = Math.round((s.battery ?? 0) * 100);
   const moving = s.status === 'navigating';
 
   return (
