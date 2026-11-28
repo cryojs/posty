@@ -2,19 +2,24 @@ import { planPath as astarPlan } from '../lib/astar';
 import {
   type Cell,
   distance,
+  inflate,
   isBlocked,
+  nearestFree,
   pathLength,
   withBlockedCells,
   worldToCell,
   cellToWorld,
 } from '../lib/grid';
+import { castRay } from '../lib/raycast';
 import type { RobotClient } from './RobotClient';
 import type {
   Building,
   Elevator,
   FloorPlan,
   Goal,
+  LaserScan,
   LogEntry,
+  LogKind,
   LogLevel,
   Obstacle,
   OccupancyGrid,
@@ -33,6 +38,10 @@ export interface SimOptions {
   batteryPerMeter?: number;
   /** seconds spent inside the elevator between floors */
   rideSeconds?: number;
+  /** robot radius in meters; walls are grown by this much before planning */
+  robotRadius?: number;
+  /** simulated 2D lidar */
+  lidar?: { rays: number; rangeMax: number; height: number; hz: number; noise: number };
 }
 
 const ARRIVE_TOLERANCE = 0.08;
@@ -70,6 +79,12 @@ export class SimRobotClient implements RobotClient {
   private lastTick = 0;
   private obstacleSeq = 0;
   private rideLeft = 0;
+  private timeScale = 1;
+  private scanListeners = new Set<(s: LaserScan) => void>();
+  private scanDue = 0;
+  /** per-floor caches, dropped whenever obstacles change */
+  private rawCache = new Map<number, OccupancyGrid>();
+  private costCache = new Map<number, OccupancyGrid>();
 
   constructor(building: Building, opts: SimOptions = {}) {
     if (building.floors.length === 0) throw new Error('a building needs at least one floor');
@@ -83,6 +98,8 @@ export class SimRobotClient implements RobotClient {
       tickMs: opts.tickMs ?? 50,
       batteryPerMeter: opts.batteryPerMeter ?? 0.002,
       rideSeconds: opts.rideSeconds ?? 4,
+      robotRadius: opts.robotRadius ?? 0,
+      lidar: opts.lidar ?? { rays: 720, rangeMax: 12, height: 0.25, hz: 10, noise: 0.01 },
     };
     this.state = {
       connected: false,
@@ -104,17 +121,29 @@ export class SimRobotClient implements RobotClient {
 
   async connect(): Promise<void> {
     this.state = { ...this.state, connected: true };
-    this.log('info', 'awake and connected (this is the simulator)');
+    this.log('info', 'awake and connected (this is the simulator)', 'system');
     if (this.opts.tickMs > 0) {
       this.lastTick = performance.now();
       this.timer = setInterval(() => {
         const now = performance.now();
-        // clamp so a backgrounded tab doesn't teleport the robot
-        this.step(Math.min((now - this.lastTick) / 1000, 0.25));
+        const wall = Math.min((now - this.lastTick) / 1000, 0.25);
+        // clamp so a backgrounded tab doesn't teleport the robot; sub-step when sped up
+        let dt = wall * this.timeScale;
+        while (dt > 1e-6) {
+          const h = Math.min(dt, 0.05);
+          this.step(h);
+          dt -= h;
+        }
         this.lastTick = now;
+        this.scanDue -= wall;
+        if (this.scanDue <= 0 && this.scanListeners.size > 0) {
+          this.scanDue = 1 / this.opts.lidar.hz;
+          this.emitScan();
+        }
       }, this.opts.tickMs);
     }
     this.emit();
+    this.emitScan();
   }
 
   dispose(): void {
@@ -122,6 +151,36 @@ export class SimRobotClient implements RobotClient {
     this.timer = null;
     this.listeners.clear();
     this.logListeners.clear();
+    this.scanListeners.clear();
+  }
+
+  setTimeScale(scale: number): void {
+    this.timeScale = Math.max(0.1, Math.min(scale, 50));
+  }
+
+  onScan(listener: (s: LaserScan) => void): () => void {
+    this.scanListeners.add(listener);
+    return () => this.scanListeners.delete(listener);
+  }
+
+  /** One 360° sweep from the robot's current pose against walls + boxes. */
+  scan(): LaserScan {
+    const { rays, rangeMax, height, noise } = this.opts.lidar;
+    const grid = this.rawGrid(this.state.floor);
+    const pose = { ...this.state.pose };
+    const inc = (2 * Math.PI) / rays;
+    const ranges = new Float32Array(rays);
+    for (let i = 0; i < rays; i++) {
+      const d = castRay(grid, pose.x, pose.y, pose.theta + i * inc, rangeMax);
+      ranges[i] = Number.isFinite(d) ? d + (Math.random() - 0.5) * 2 * noise : Infinity;
+    }
+    return { pose, height, angleMin: 0, angleIncrement: inc, rangeMax, ranges, stamp: Date.now() };
+  }
+
+  private emitScan() {
+    if (this.scanListeners.size === 0 || this.state.status === 'riding') return;
+    const s = this.scan();
+    for (const l of this.scanListeners) l(s);
   }
 
   /** Map of the floor the robot is on. */
@@ -151,12 +210,33 @@ export class SimRobotClient implements RobotClient {
     return () => this.logListeners.delete(listener);
   }
 
-  /** Static map of a floor plus the dynamic obstacles on it. */
+  /** Static map of a floor plus the dynamic obstacles on it (what the lidar sees). */
+  private rawGrid(floor: number): OccupancyGrid {
+    let g = this.rawCache.get(floor);
+    if (!g) {
+      const grid = this.plans.get(floor)!.grid;
+      const cells: Cell[] = [];
+      for (const o of this.state.obstacles) if (o.floor === floor) cells.push(...this.obstacleCells(grid, o));
+      g = cells.length ? withBlockedCells(grid, cells) : grid;
+      this.rawCache.set(floor, g);
+    }
+    return g;
+  }
+
+  /** rawGrid with walls grown by the robot radius: what the planner uses. */
   private costGrid(floor: number): OccupancyGrid {
-    const grid = this.plans.get(floor)!.grid;
-    const cells: Cell[] = [];
-    for (const o of this.state.obstacles) if (o.floor === floor) cells.push(...this.obstacleCells(grid, o));
-    return cells.length ? withBlockedCells(grid, cells) : grid;
+    let g = this.costCache.get(floor);
+    if (!g) {
+      const raw = this.rawGrid(floor);
+      g = inflate(raw, Math.round(this.opts.robotRadius / raw.resolution));
+      this.costCache.set(floor, g);
+    }
+    return g;
+  }
+
+  private obstaclesChanged() {
+    this.rawCache.clear();
+    this.costCache.clear();
   }
 
   private obstacleCells(g: OccupancyGrid, o: Obstacle): Cell[] {
@@ -169,7 +249,21 @@ export class SimRobotClient implements RobotClient {
   }
 
   private planOn(floor: number, from: Point2D, to: Point2D): Point2D[] | null {
-    return astarPlan(this.costGrid(floor), from, to);
+    const g = this.costGrid(floor);
+    // points a little inside the inflated zone (next to a wall) snap to the nearest free cell
+    const snap = Math.max(1, Math.ceil(0.6 / g.resolution));
+    const sc = worldToCell(g, from);
+    const tc = worldToCell(g, to);
+    // a goal on a real wall or box is unreachable; only the inflated margin gets snapped
+    if (isBlocked(this.rawGrid(floor), tc)) return null;
+    const s = nearestFree(g, sc, snap);
+    const t = nearestFree(g, tc, snap);
+    if (!s || !t) return null;
+    const start = s === sc ? from : cellToWorld(g, s);
+    const goal = t === tc ? to : cellToWorld(g, t);
+    const path = astarPlan(g, start, goal);
+    if (!path) return null;
+    return start === from ? path : [{ ...from }, ...path];
   }
 
   private findElevator(from: number, to: number): Elevator | undefined {
@@ -194,15 +288,15 @@ export class SimRobotClient implements RobotClient {
     const name = floor === here ? place : `${place} on floor ${floor}`;
 
     if (this.state.status === 'riding') {
-      this.log('warn', 'hold on, still in the elevator');
+      this.log('warn', 'hold on, still in the elevator', 'elevator');
       return false;
     }
     if (!this.plans.has(floor)) {
-      this.log('error', `there is no floor ${floor}`);
+      this.log('error', `there is no floor ${floor}`, 'unreachable');
       return false;
     }
     if (this.state.battery <= 0.02) {
-      this.log('error', 'too tired to go, battery is almost empty');
+      this.log('error', 'too tired to go, battery is almost empty', 'battery', this.here());
       return false;
     }
 
@@ -213,7 +307,7 @@ export class SimRobotClient implements RobotClient {
     } else {
       const elevator = this.findElevator(here, floor);
       if (!elevator) {
-        this.log('error', `no elevator goes from floor ${here} to floor ${floor}`);
+        this.log('error', `no elevator goes from floor ${here} to floor ${floor}`, 'unreachable');
         return false;
       }
       const door = elevator.doors[here];
@@ -230,7 +324,7 @@ export class SimRobotClient implements RobotClient {
       };
     }
     if (!path) {
-      this.log('error', `can't find a way to ${name}`);
+      this.log('error', `can't find a way to ${name}`, 'unreachable', goal.position, floor);
       return false;
     }
 
@@ -245,9 +339,9 @@ export class SimRobotClient implements RobotClient {
     };
     this.state.eta = this.estimateEta();
     if (trip) {
-      this.log('info', `off to ${name}, heading to ${trip.elevatorName} first (${this.state.distanceRemaining.toFixed(1)} m)`);
+      this.log('info', `off to ${name}, heading to ${trip.elevatorName} first (${this.state.distanceRemaining.toFixed(1)} m)`, 'depart', goal.position, floor);
     } else {
-      this.log('info', `off to ${name} (${this.state.distanceRemaining.toFixed(1)} m)`);
+      this.log('info', `off to ${name} (${this.state.distanceRemaining.toFixed(1)} m)`, 'depart', goal.position, floor);
     }
     this.emit();
     return true;
@@ -257,7 +351,7 @@ export class SimRobotClient implements RobotClient {
     const { status } = this.state;
     if (status !== 'navigating' && status !== 'blocked' && status !== 'awaiting_elevator') return;
     this.state = { ...this.state, status: 'cancelled', trip: null, path: [], eta: null, speed: 0, distanceRemaining: 0 };
-    this.log('warn', 'ok ok, stopping');
+    this.log('warn', 'ok ok, stopping', 'stop', this.here());
     this.emit();
   }
 
@@ -272,7 +366,7 @@ export class SimRobotClient implements RobotClient {
     if (status !== 'awaiting_elevator' || !trip) return;
     this.rideLeft = this.opts.rideSeconds;
     this.state = { ...this.state, status: 'riding', trip: { ...trip, stage: 'riding' } };
-    this.log('info', `in the elevator, going to floor ${trip.toFloor}`);
+    this.log('info', `in the elevator, going to floor ${trip.toFloor}`, 'elevator');
     this.emit();
   }
 
@@ -281,28 +375,32 @@ export class SimRobotClient implements RobotClient {
     const g = this.plan.grid;
     const cell = worldToCell(g, p);
     if (isBlocked(g, cell)) return;
-    // 2×2 cell box (1 m) snapped to the grid
+    // a box snapped to the grid: 2×2 cells, or about 0.6 m on fine maps
     const c = cellToWorld(g, cell);
+    const n = Math.max(2, Math.round(0.6 / g.resolution));
+    const off = n % 2 === 0 ? g.resolution / 2 : 0;
     const obstacle: Obstacle = {
       id: `obs-${++this.obstacleSeq}`,
       floor: this.state.floor,
-      center: { x: c.x + g.resolution / 2, y: c.y + g.resolution / 2 },
-      size: g.resolution * 2,
+      center: { x: c.x + off, y: c.y + off },
+      size: g.resolution * n,
     };
     // don't drop it on top of the robot
     if (distance(obstacle.center, this.state.pose) < obstacle.size) {
-      this.log('warn', 'too close to the robot for a box');
+      this.log('warn', 'too close to the robot for a box', 'obstacle');
       return;
     }
     this.state = { ...this.state, obstacles: [...this.state.obstacles, obstacle] };
-    this.log('warn', 'whoa, something is in the way');
+    this.obstaclesChanged();
+    this.log('warn', 'whoa, something is in the way', 'obstacle', obstacle.center);
     if (this.state.status === 'navigating' && this.pathHitsObstacle(obstacle)) this.replan();
     this.emit();
   }
 
   clearObstacles(): void {
     this.state = { ...this.state, obstacles: [] };
-    this.log('info', 'all tidied up');
+    this.obstaclesChanged();
+    this.log('info', 'all tidied up', 'tidy');
     if (this.state.status === 'blocked') this.replan();
     this.emit();
   }
@@ -337,12 +435,12 @@ export class SimRobotClient implements RobotClient {
     const path = this.planOn(this.state.floor, this.state.pose, target);
     if (!path) {
       this.state = { ...this.state, status: 'blocked', path: [], speed: 0, eta: null };
-      this.log('error', 'completely blocked, waiting for a way through');
+      this.log('error', 'completely blocked, waiting for a way through', 'blocked', this.here());
       return;
     }
     this.state = { ...this.state, status: 'navigating', path, distanceRemaining: pathLength(path) };
     this.state.eta = this.estimateEta();
-    this.log('info', `found a way around (${this.state.distanceRemaining.toFixed(1)} m)`);
+    this.log('info', `found a way around (${this.state.distanceRemaining.toFixed(1)} m)`, 'reroute', this.here());
   }
 
   private estimateEta(): number {
@@ -364,11 +462,11 @@ export class SimRobotClient implements RobotClient {
       trip: { ...trip, stage: 'to_destination', door },
       status: 'navigating',
     };
-    this.log('info', `doors open on floor ${trip.toFloor}, loaded its map`);
+    this.log('info', `doors open on floor ${trip.toFloor}, loaded its map`, 'elevator', this.here());
     const path = this.planOn(trip.toFloor, door, goal.position);
     if (!path) {
       this.state = { ...this.state, status: 'blocked', path: [], speed: 0, eta: null };
-      this.log('error', 'completely blocked, waiting for a way through');
+      this.log('error', 'completely blocked, waiting for a way through', 'blocked', this.here());
       return;
     }
     this.state = { ...this.state, path, distanceRemaining: pathLength(path) };
@@ -454,18 +552,24 @@ export class SimRobotClient implements RobotClient {
         this.log(
           'warn',
           `at ${trip.elevatorName}. please call it, hold the door and tap "elevator is here" (going to floor ${trip.toFloor})`,
+          'elevator',
+          this.here(),
         );
       } else {
         const name = s.goal?.label ?? 'the spot';
         this.state = { ...this.state, status: 'arrived', trip: null, path: [], speed: 0, eta: 0, distanceRemaining: 0 };
-        this.log('success', `dropped it off at ${name}! took ${this.state.elapsed.toFixed(0)} s`);
+        this.log('success', `dropped it off at ${name}! took ${this.state.elapsed.toFixed(0)} s`, 'arrive', this.here());
       }
     }
     this.emit();
   }
 
-  private log(level: LogLevel, message: string) {
-    const entry: LogEntry = { id: ++this.logId, time: Date.now(), level, message };
+  private here(): Point2D {
+    return { x: this.state.pose.x, y: this.state.pose.y };
+  }
+
+  private log(level: LogLevel, message: string, kind?: LogKind, at?: Point2D, floor = this.state.floor) {
+    const entry: LogEntry = { id: ++this.logId, time: Date.now(), level, message, kind, at, floor };
     for (const l of this.logListeners) l(entry);
   }
 

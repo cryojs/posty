@@ -60,6 +60,50 @@ export function withBlockedCells(grid: OccupancyGrid, cells: Cell[]): OccupancyG
 }
 
 /**
+ * Grow every blocked cell (occupied or unknown) by `radius` cells, like a Nav2
+ * inflation layer with no falloff. Planning on this keeps the robot's body off walls.
+ */
+export function inflate(grid: OccupancyGrid, radius: number): OccupancyGrid {
+  if (radius <= 0) return grid;
+  const { width: w, height: h } = grid;
+  const src = grid.data;
+  const data = Int8Array.from(src);
+  const offsets: [number, number][] = [];
+  for (let dy = -radius; dy <= radius; dy++)
+    for (let dx = -radius; dx <= radius; dx++) if ((dx || dy) && dx * dx + dy * dy <= radius * radius) offsets.push([dx, dy]);
+  for (let cy = 0; cy < h; cy++)
+    for (let cx = 0; cx < w; cx++) {
+      const v = src[cy * w + cx];
+      if (v !== OCCUPIED && v >= 0) continue;
+      for (const [dx, dy] of offsets) {
+        const x = cx + dx;
+        const y = cy + dy;
+        if (x >= 0 && y >= 0 && x < w && y < h) data[y * w + x] = OCCUPIED;
+      }
+    }
+  return { ...grid, data };
+}
+
+/** Nearest free cell to `c` within `maxRadius` cells (BFS ring search), or null. */
+export function nearestFree(grid: OccupancyGrid, c: Cell, maxRadius: number): Cell | null {
+  if (!isBlocked(grid, c)) return c;
+  let best: Cell | null = null;
+  let bestD = Infinity;
+  for (let r = 1; r <= maxRadius && !best; r++)
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const n = { cx: c.cx + dx, cy: c.cy + dy };
+        const d = dx * dx + dy * dy;
+        if (d < bestD && !isBlocked(grid, n)) {
+          best = n;
+          bestD = d;
+        }
+      }
+  return best;
+}
+
+/**
  * Parse an ASCII floor plan: '#' occupied, '?' unknown, anything else free.
  * The first string is the TOP row of the map (how it reads on screen); rows are
  * flipped so row 0 of the result is the bottom, matching nav_msgs/OccupancyGrid.

@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { setLoggedIn } from '../auth';
+import { checkPassword, setLoggedIn } from '../auth';
 import { BRAND } from '../brand';
 import { Logo, RobotDoodle } from '../components/doodles';
 
@@ -9,9 +9,15 @@ export function Login() {
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/control';
   const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [wrong, setWrong] = useState(false);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (!checkPassword(password)) {
+      setWrong(true);
+      return;
+    }
     setLoggedIn(true);
     navigate(from, { replace: true });
   };
@@ -36,13 +42,28 @@ export function Login() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="mt-1 w-full border-0 border-b-2 border-dashed border-ink bg-transparent px-1 py-1 font-hand text-2xl outline-none focus:border-solid focus:border-mail-red"
-              placeholder="anything works for now"
+              placeholder="so we know who's driving"
               autoFocus
             />
           </label>
+          <label className="block">
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-ink-soft">team password</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setWrong(false);
+              }}
+              aria-invalid={wrong}
+              className="mt-1 w-full border-0 border-b-2 border-dashed border-ink bg-transparent px-1 py-1 font-mono text-xl outline-none focus:border-solid focus:border-mail-red"
+              autoComplete="current-password"
+            />
+            {wrong && <span className="mt-1 block font-hand text-lg text-mail-red">nope, that's not it.</span>}
+          </label>
           <button className="btn-stamp w-full justify-center py-2.5">let me in</button>
           <p className="text-center font-hand text-lg leading-snug text-ink-faint">
-            (no real auth yet, there’s no backend.){' '}
+            (temporary password until there’s a backend.){' '}
             <Link to="/demo" className="text-mail-blue underline decoration-wavy underline-offset-4">
               just want to look? try the demo
             </Link>

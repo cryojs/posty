@@ -44,6 +44,8 @@ export interface FloorPlan {
   destinations: Destination[];
   /** where the robot parks/charges */
   dock: Pose2D;
+  /** optional drawing of the floor, cropped exactly to the grid (URL) */
+  planImage?: string;
 }
 
 /** An elevator and where its door is on each floor it serves (world coords on that floor's map). */
@@ -124,11 +126,47 @@ export interface RobotSnapshot {
   obstacles: Obstacle[];
 }
 
-export type LogLevel = 'info' | 'success' | 'warn' | 'error';
+/**
+ * Like sensor_msgs/LaserScan from a 2D lidar, plus the robot pose it was taken
+ * from (on the real robot that pose comes from tf at the scan's timestamp).
+ * Ray i points at pose.theta + angleMin + i * angleIncrement.
+ */
+export interface LaserScan {
+  pose: Pose2D;
+  /** lidar height above the floor, meters */
+  height: number;
+  angleMin: number;
+  angleIncrement: number;
+  rangeMax: number;
+  /** meters; Infinity (or > rangeMax) = no return */
+  ranges: Float32Array;
+  /** ms, Date.now() clock */
+  stamp: number;
+}
+
+export type LogLevel ='info' | 'success' | 'warn' | 'error';
+
+/** What happened, so the log can show a fitting icon and filter by trips vs. problems. */
+export type LogKind =
+  | 'system'
+  | 'depart'
+  | 'arrive'
+  | 'stop'
+  | 'reroute'
+  | 'blocked'
+  | 'unreachable'
+  | 'obstacle'
+  | 'tidy'
+  | 'elevator'
+  | 'battery';
 
 export interface LogEntry {
   id: number;
   time: number;
   level: LogLevel;
   message: string;
+  kind?: LogKind;
+  /** where it happened (map frame), so the UI can jump there */
+  at?: Point2D;
+  floor?: number;
 }

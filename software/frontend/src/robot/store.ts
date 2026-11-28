@@ -1,5 +1,7 @@
 import { create } from 'zustand';
-import { building } from '../data/floorplan';
+import { engBuilding } from '../data/engLg';
+import { building as placeholderBuilding } from '../data/floorplan';
+import { LidarMap } from '../lidar/LidarMap';
 import { pathLength } from '../lib/grid';
 import type { RobotClient } from './RobotClient';
 import { createRosbridgeClient } from './RosbridgeRobotClient';
@@ -8,7 +10,21 @@ import type { Goal, LogEntry, Point2D, RobotSnapshot } from './types';
 
 export type ClickMode = 'navigate' | 'obstacle';
 
+/** What the maps draw. */
+export interface Layers {
+  /** the architect's floor plan, printed on the floor */
+  plan: boolean;
+  /** what the lidar has mapped so far, plus the live sweep */
+  lidar: boolean;
+}
+
 const MAX_LOG = 100;
+/** the route preview is a full A* run; on the 134 m map that's ~50 ms, so don't redo it every tick */
+const PREVIEW_REFRESH_MS = 1000;
+
+/** VITE_MAP=placeholder brings back the pretend two-floor building (for the elevator flow). */
+const BUILDING = import.meta.env.VITE_MAP === 'placeholder' ? placeholderBuilding : engBuilding;
+const ROBOT_RADIUS = import.meta.env.VITE_MAP === 'placeholder' ? 0 : 0.2;
 
 interface RobotStore {
   client: RobotClient | null;
@@ -19,8 +35,21 @@ interface RobotStore {
   previewPath: Point2D[] | null;
   clickMode: ClickMode;
   error: string | null;
+  layers: Layers;
+  simSpeed: number;
+  /** the map view keeps the robot in frame; off once you pan away */
+  follow: boolean;
+  setFollow(on: boolean): void;
+  /** a spot the map views should fly to (e.g. from the log); `seq` changes on every request */
+  focus: { at: Point2D; seq: number } | null;
+  focusOn(at: Point2D): void;
+  clearLogs(): void;
+  /** lidar-built map per floor */
+  lidarMaps: Map<number, LidarMap>;
 
-  attach(mode: 'sim' | 'ros'): () => void;
+  /** `demo` turns on the simulator-only toys (speed control, dropping boxes) */
+  attach(mode: 'sim' | 'ros', opts?: { demo?: boolean }): () => void;
+  demo: boolean;
   pickGoal(goal: Goal): void;
   clearPending(): void;
   sendPending(): Promise<void>;
@@ -29,90 +58,182 @@ interface RobotStore {
   returnHome(): Promise<void>;
   setClickMode(mode: ClickMode): void;
   mapClick(p: Point2D): void;
+  setLayer(layer: keyof Layers, on: boolean): void;
+  setSimSpeed(speed: number): void;
+  resetLidar(): void;
+  /** lidar map for the robot's current floor (created on first use) */
+  lidarMap(): LidarMap | null;
 }
 
-export const useRobot = create<RobotStore>((set, get) => ({
-  client: null,
-  snapshot: null,
-  logs: [],
-  pendingGoal: null,
-  previewPath: null,
-  clickMode: 'navigate',
-  error: null,
-
-  attach(mode) {
-    let client: RobotClient;
-    try {
-      client =
-        mode === 'ros'
-          ? createRosbridgeClient(import.meta.env.VITE_ROSBRIDGE_URL ?? 'ws://localhost:9090')
-          : new SimRobotClient(building);
-    } catch (e) {
-      set({ error: (e as Error).message });
-      return () => {};
+export const useRobot = create<RobotStore>((set, get) => {
+  const lidarFor = (floor: number): LidarMap | null => {
+    const { client, lidarMaps } = get();
+    if (!client) return null;
+    let m = lidarMaps.get(floor);
+    if (!m) {
+      const plan = client.getBuilding().floors.find((f) => f.floor === floor);
+      if (!plan) return null;
+      m = new LidarMap(plan.grid);
+      lidarMaps.set(floor, m);
     }
-    const unsub = client.subscribe((snapshot) => {
-      set({ snapshot });
-      // keep the preview fresh while the robot moves or obstacles change
-      const pending = get().pendingGoal;
-      if (pending) {
-        set({ previewPath: client.planPath(pending.position, pending.floor) });
+    return m;
+  };
+
+  return {
+    client: null,
+    snapshot: null,
+    logs: [],
+    pendingGoal: null,
+    previewPath: null,
+    clickMode: 'navigate',
+    error: null,
+    layers: { plan: true, lidar: true },
+    demo: false,
+    simSpeed: 1,
+    follow: true,
+    focus: null,
+    lidarMaps: new Map(),
+
+    attach(mode, opts = {}) {
+      const demo = !!opts.demo;
+      let client: RobotClient;
+      try {
+        client =
+          mode === 'ros'
+            ? createRosbridgeClient(import.meta.env.VITE_ROSBRIDGE_URL ?? 'ws://localhost:9090')
+            : new SimRobotClient(BUILDING, { robotRadius: ROBOT_RADIUS });
+      } catch (e) {
+        set({ error: (e as Error).message });
+        return () => {};
       }
-    });
-    const unlog = client.onLog((e) => set((s) => ({ logs: [e, ...s.logs].slice(0, MAX_LOG) })));
-    set({ client, snapshot: client.getSnapshot(), logs: [], error: null, pendingGoal: null, previewPath: null });
-    client.connect().catch((e: Error) => set({ error: e.message }));
-    return () => {
-      unsub();
-      unlog();
-      client.dispose();
-      set({ client: null, snapshot: null });
-    };
-  },
+      let lastPreview = 0;
+      let lastObstacles: unknown = null;
+      let lastFloor: number | null = null;
 
-  pickGoal(goal) {
-    const client = get().client;
-    if (!client) return;
-    set({ pendingGoal: goal, previewPath: client.planPath(goal.position, goal.floor) });
-  },
+      const unsub = client.subscribe((snapshot) => {
+        set({ snapshot });
+        const { pendingGoal } = get();
+        if (pendingGoal) {
+          // keep the preview fresh while the robot moves or obstacles change, without
+          // re-running A* twenty times a second
+          const now = performance.now();
+          if (
+            snapshot.obstacles !== lastObstacles ||
+            snapshot.floor !== lastFloor ||
+            now - lastPreview > PREVIEW_REFRESH_MS
+          ) {
+            lastPreview = now;
+            set({ previewPath: client.planPath(pendingGoal.position, pendingGoal.floor) });
+          }
+        }
+        lastObstacles = snapshot.obstacles;
+        lastFloor = snapshot.floor;
+      });
+      const unlog = client.onLog((e) => set((s) => ({ logs: [e, ...s.logs].slice(0, MAX_LOG) })));
+      const unscan =
+        client.onScan?.((scan) => {
+          const floor = get().snapshot?.floor;
+          if (floor !== undefined) lidarFor(floor)?.integrate(scan);
+        }) ?? (() => {});
+      set({
+        client,
+        snapshot: client.getSnapshot(),
+        logs: [],
+        error: null,
+        pendingGoal: null,
+        previewPath: null,
+        lidarMaps: new Map(),
+        demo,
+        clickMode: 'navigate',
+        // the team control room drives in real time, always
+        simSpeed: demo ? get().simSpeed : 1,
+      });
+      client.setTimeScale?.(get().simSpeed);
+      client.connect().catch((e: Error) => set({ error: e.message }));
+      return () => {
+        unsub();
+        unlog();
+        unscan();
+        client.dispose();
+        set({ client: null, snapshot: null });
+      };
+    },
 
-  clearPending() {
-    set({ pendingGoal: null, previewPath: null });
-  },
+    pickGoal(goal) {
+      const client = get().client;
+      if (!client) return;
+      set({ pendingGoal: goal, previewPath: client.planPath(goal.position, goal.floor) });
+    },
 
-  async sendPending() {
-    const { client, pendingGoal } = get();
-    if (!client || !pendingGoal) return;
-    const ok = await client.sendGoal(pendingGoal);
-    if (ok) set({ pendingGoal: null, previewPath: null });
-  },
+    clearPending() {
+      set({ pendingGoal: null, previewPath: null });
+    },
 
-  cancel() {
-    get().client?.cancel();
-  },
+    async sendPending() {
+      const { client, pendingGoal } = get();
+      if (!client || !pendingGoal) return;
+      const ok = await client.sendGoal(pendingGoal);
+      if (ok) set({ pendingGoal: null, previewPath: null });
+    },
 
-  confirmElevator() {
-    get().client?.confirmElevator?.();
-  },
+    cancel() {
+      get().client?.cancel();
+    },
 
-  async returnHome() {
-    const client = get().client;
-    if (!client) return;
-    set({ pendingGoal: null, previewPath: null });
-    await client.returnHome();
-  },
+    confirmElevator() {
+      get().client?.confirmElevator?.();
+    },
 
-  setClickMode(clickMode) {
-    set({ clickMode });
-  },
+    async returnHome() {
+      const client = get().client;
+      if (!client) return;
+      set({ pendingGoal: null, previewPath: null });
+      await client.returnHome();
+    },
 
-  mapClick(p) {
-    const { clickMode, client, snapshot } = get();
-    if (!client) return;
-    if (clickMode === 'obstacle') client.addObstacle?.(p);
-    else get().pickGoal({ position: p, floor: snapshot?.floor });
-  },
-}));
+    setClickMode(clickMode) {
+      set({ clickMode });
+    },
+
+    mapClick(p) {
+      const { clickMode, client, snapshot, demo } = get();
+      if (!client) return;
+      if (clickMode === 'obstacle' && demo) client.addObstacle?.(p);
+      else get().pickGoal({ position: p, floor: snapshot?.floor });
+    },
+
+    setLayer(layer, on) {
+      set((s) => ({ layers: { ...s.layers, [layer]: on } }));
+    },
+
+    focusOn(at) {
+      set((s) => ({ follow: false, focus: { at, seq: (s.focus?.seq ?? 0) + 1 } }));
+    },
+
+    clearLogs() {
+      set({ logs: [] });
+    },
+
+    setFollow(follow) {
+      if (follow !== get().follow) set({ follow });
+    },
+
+    setSimSpeed(simSpeed) {
+      get().client?.setTimeScale?.(simSpeed);
+      set({ simSpeed });
+    },
+
+
+    resetLidar() {
+      set({ lidarMaps: new Map() });
+    },
+
+    lidarMap() {
+      const floor = get().snapshot?.floor;
+      return floor === undefined ? null : lidarFor(floor);
+    },
+  };
+});
 
 export function previewDistance(path: Point2D[] | null): number | null {
   return path ? pathLength(path) : null;

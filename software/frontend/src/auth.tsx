@@ -2,10 +2,16 @@ import { Navigate, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 
 /**
- * Stub auth until a backend exists. Anyone can "log in"; this only exists so
- * the routing and UX for a gated control room are in place.
+ * Temporary auth until a backend exists: one shared team password, checked in
+ * the browser. It keeps casual visitors on /demo, nothing more: the password
+ * ships in the JS bundle, so don't reuse a real one here.
  */
 const KEY = 'pidge-auth';
+const TEAM_PASSWORD = 'admin';
+
+export function checkPassword(password: string): boolean {
+  return password === TEAM_PASSWORD;
+}
 
 export function isLoggedIn(): boolean {
   try {

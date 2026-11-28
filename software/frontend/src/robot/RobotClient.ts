@@ -1,4 +1,4 @@
-import type { Building, FloorPlan, Goal, LogEntry, Point2D, RobotSnapshot } from './types';
+import type { Building, FloorPlan, Goal, LaserScan, LogEntry, Point2D, RobotSnapshot } from './types';
 
 /**
  * Everything the UI needs from a robot. The simulator implements it today;
@@ -21,6 +21,8 @@ export interface RobotClient {
   /** Called whenever robot state changes (pose updates arrive at ~20 Hz). */
   subscribe(listener: (s: RobotSnapshot) => void): () => void;
   onLog(listener: (e: LogEntry) => void): () => void;
+  /** 2D lidar scans (~10 Hz), like the /scan topic. */
+  onScan?(listener: (scan: LaserScan) => void): () => void;
 
   /**
    * Plan a route without moving — used for the preview line. Null if unreachable.
@@ -37,4 +39,6 @@ export interface RobotClient {
   /** Drop a dynamic obstacle at a world point (sim only for now). */
   addObstacle?(p: Point2D): void;
   clearObstacles?(): void;
+  /** Sim only: run time faster than real time (1 = real time). */
+  setTimeScale?(scale: number): void;
 }

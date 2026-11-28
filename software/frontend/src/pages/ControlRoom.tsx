@@ -10,6 +10,7 @@ import { MissionControls } from '../components/dashboard/MissionControls';
 import { StatsPanel } from '../components/dashboard/StatsPanel';
 import { MapScene } from '../components/map/MapScene';
 import { useRobot } from '../robot/store';
+import planPoster from '../assets/eng_lg_plan.png';
 
 const LAUNCH_KEY = 'pidge-control-launched';
 
@@ -32,6 +33,41 @@ function useOncePerSession(key: string): [boolean, () => void] {
   return [show, done];
 }
 
+/** Keyboard driving: 1–0 pick a room, Enter send, Space stop, Esc never mind, H go home. */
+function useShortcuts() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      const st = useRobot.getState();
+      if (!st.client) return;
+      const status = st.snapshot?.status;
+      if (/^[0-9]$/.test(e.key)) {
+        const dests = st.client.getBuilding().floors.flatMap((f) => f.destinations);
+        const d = dests[(Number(e.key) + 9) % 10];
+        if (d && status !== 'riding') st.pickGoal({ position: d.position, floor: d.floor, label: d.name });
+      } else if (e.key === 'Enter') {
+        if (st.pendingGoal && st.previewPath) void st.sendPending();
+        else return;
+      } else if (e.key === ' ') {
+        // don't let space also "click" a focused button
+        if (status === 'navigating' || status === 'blocked' || status === 'awaiting_elevator') st.cancel();
+      } else if (e.key === 'Escape') {
+        st.clearPending();
+        st.setClickMode('navigate');
+      } else if (e.key === 'f' || e.key === 'F') {
+        st.setFollow(true);
+      } else if (e.key === 'h' || e.key === 'H') {
+        if (status !== 'riding') void st.returnHome();
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
 export function ControlRoom({ demo }: { demo: boolean }) {
   const attach = useRobot((s) => s.attach);
   const client = useRobot((s) => s.client);
@@ -42,8 +78,10 @@ export function ControlRoom({ demo }: { demo: boolean }) {
   const navigate = useNavigate();
   const mode = demo ? 'sim' : (import.meta.env.VITE_ROBOT_MODE ?? 'sim');
   const [launching, launchDone] = useOncePerSession(LAUNCH_KEY);
+  const [showPlan, setShowPlan] = useState(false);
 
-  useEffect(() => attach(mode), [attach, mode]);
+  useEffect(() => attach(mode, { demo }), [attach, mode, demo]);
+  useShortcuts();
 
   const plan = client?.getFloorPlan();
 
@@ -65,12 +103,16 @@ export function ControlRoom({ demo }: { demo: boolean }) {
           <span className="hidden font-hand text-2xl text-ink-soft sm:inline">/ control room</span>
           {client?.isSimulated && (
             <span className="rotate-[-3deg] rounded-[4px_6px_5px_7px] border-2 border-mail-blue px-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-mail-blue">
-              {demo ? 'demo · pretend robot' : 'simulated'}
+              {demo ? 'demo · pretend robot' : 'robot not linked yet · simulator'}
             </span>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-4">
-          {plan && <span className="hidden font-hand text-xl text-ink-faint lg:inline">map: {plan.name}</span>}
+          {plan?.planImage && (
+            <button onClick={() => setShowPlan(true)} className="font-hand text-xl text-ink-soft hover:text-ink">
+              floor plan
+            </button>
+          )}
           {demo ? (
             <Link to="/login" className="font-hand text-xl text-ink-soft hover:text-ink">
               team login
@@ -88,6 +130,26 @@ export function ControlRoom({ demo }: { demo: boolean }) {
           )}
         </div>
       </header>
+
+      {showPlan && (
+        // the poster version of the map, for showing people where things are
+        <div
+          role="dialog"
+          aria-label="Floor plan"
+          onClick={() => setShowPlan(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4"
+        >
+          <figure onClick={(e) => e.stopPropagation()} className="max-h-full max-w-6xl overflow-auto bg-card p-2 shadow-[4px_5px_0_var(--color-ink)]">
+            <img src={planPoster} alt="ENG lower ground floor plan with delivery destinations" className="w-full" />
+            <figcaption className="flex items-center justify-between px-1 pt-1 font-hand text-xl text-ink-soft">
+              <span>the real floor {BRAND.name.toLowerCase()} drives on. tap outside to close.</span>
+              <a href={planPoster} download="eng_lg_plan.png" className="text-mail-blue underline decoration-wavy underline-offset-4">
+                download
+              </a>
+            </figcaption>
+          </figure>
+        </div>
+      )}
 
       {error && <div className="border-b-2 border-mail-red bg-mail-red/10 px-4 py-2 font-hand text-xl text-mail-red">uh oh: {error}</div>}
 
