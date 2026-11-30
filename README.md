@@ -1,22 +1,17 @@
 # Posty
 
-A delivery robot you can talk to. Say "Posty, take this to room B" through [VoiceOS](https://www.voiceos.com). Posty drives there, and the web control room shows what it heard and where it's going.
+A little delivery robot you can talk to. Say "Posty, take this to room B" through [VoiceOS](https://www.voiceos.com), and Posty drives there while the web control room shows what it heard and where it's going.
 
-**See how it works:** the `/how` page of the web app.
-**Try it without a robot:** the `/demo` page.
+First place at Terminal Hacks, Toronto Metropolitan University, November 2026.
 
-## What's in here
+![The Posty landing page: a paper-cutout Paris with the Eiffel Tower and Posty robots at a crossroads](docs/images/landing.jpg)
 
-| Folder | What it is |
-| --- | --- |
-| [`software/frontend`](software/frontend) | The web app: control room, demo, landing page |
-| [`software/voice`](software/voice) | The VoiceOS integration |
-| [`software/slam`](software/slam) | The ROS 2 code on the robot's Raspberry Pi: mapping, localization, navigation |
-| [`software/map`](software/map) | The floor map and named rooms |
-| [`hardware`](hardware) | Motor firmware for the ESP32, wiring and CAD |
-| [`docs`](docs) | [How everything connects](docs/system.md) and [how to bring up the robot](docs/bringup.md) |
+<p>
+  <img src="docs/images/control-room.jpg" width="62%" alt="The control room: a 3D map with live lidar, the robot's route, its camera and the delivery controls" />
+  <img src="software/frontend/public/how/robot.jpg" width="36%" alt="The real Posty: a wooden deck on two hoverboard wheels, wiring under green tape, and a tray of cans" />
+</p>
 
-## Run it
+## Try it
 
 ```sh
 cd software/frontend
@@ -24,8 +19,17 @@ npm ci
 npm run dev        # http://localhost:5173
 ```
 
-Each folder's README has the details for that part.
+Open `/demo` to send a pretend Posty around a pretend building, no robot needed. The `/how` page walks through how it all works.
 
-## Safety
+## What's in here
 
-The motors start off. Only a person can turn them on, and any stop, fault or lost connection turns them off again. Voice can send Posty and stop it, but it can never turn the motors on.
+| Folder | What it is |
+| --- | --- |
+| [`software/frontend`](software/frontend) | The web app: landing page, control room, demo |
+| [`software/voice`](software/voice) | The VoiceOS integration |
+| [`software/slam`](software/slam) | ROS 2 on the robot's Raspberry Pi: mapping, localization, navigation |
+| [`software/map`](software/map) | The floor map and named rooms |
+| [`hardware`](hardware) | ESP32 motor firmware, wiring and CAD |
+| [`docs`](docs) | [How everything connects](docs/system.md) and [bringing up the robot](docs/bringup.md) |
+
+The motors always start off. Only a person can turn them on, and any stop, fault or lost connection turns them off again.
