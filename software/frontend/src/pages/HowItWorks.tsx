@@ -202,7 +202,7 @@ function BuildLine() {
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, []);
-  const nudge = (dir: number) => strip.current?.scrollBy({ left: dir * strip.current.clientWidth * 0.49, behavior: 'smooth' });
+  const nudge = (dir: number) => strip.current?.scrollBy({ left: dir * strip.current.clientWidth * 0.54, behavior: 'smooth' });
   return (
     <div className="relative">
       <div
