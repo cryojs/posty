@@ -1106,6 +1106,12 @@ button.sticker.sticker-sm:focus-visible {
   transform: translateY(-2px) rotate(-1deg);
   filter: drop-shadow(0 7px 7px rgba(31, 42, 68, 0.26));
 }
+/* a clickable sticker that stays flat (it still lifts on hover), e.g. the photo strip's arrows */
+button.sticker.sticker-flat,
+button.sticker.sticker-flat:hover,
+button.sticker.sticker-flat:focus-visible {
+  --peel: 0px;
+}
 button.sticker:disabled,
 button.sticker.sticker-sm:disabled {
   --peel: 0px;
