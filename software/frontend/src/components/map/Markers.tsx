@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
+import { memo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Obstacle, Point2D } from '../../robot/types';
 import { COLORS, toScene } from './coords';
@@ -39,7 +39,8 @@ export function DestinationPad({ position, active = false }: { position: Point2D
  * Where the robot is headed: a pad in the goal color, two ripples spreading
  * out from it, and a map pin bobbing above so it's findable from far away.
  */
-export function GoalMarker({ position, color }: { position: Point2D; color: string }) {
+// memo: it sits in the route layer, which re-renders every tick while the robot drives
+export const GoalMarker = memo(function GoalMarker({ position, color }: { position: Point2D; color: string }) {
   const ripples = useRef<(THREE.Mesh | null)[]>([]);
   const pin = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
@@ -98,7 +99,7 @@ export function GoalMarker({ position, color }: { position: Point2D; color: stri
       </mesh>
     </group>
   );
-}
+});
 
 export function ObstacleLayer({ obstacles }: { obstacles: Obstacle[] }) {
   return (

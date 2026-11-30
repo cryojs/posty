@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { LidarMap } from '../../lidar/LidarMap';
 import { useRobot } from '../../robot/store';
@@ -28,7 +28,7 @@ function useLidarMap(): React.RefObject<LidarMap | null> {
  *   building rises out of the floor as the robot drives
  * A 2D lidar sees one slice at ~25 cm; the columns extrude that slice so it reads as walls.
  */
-export function LidarBuiltMap({ grid }: { grid: OccupancyGrid }) {
+export const LidarBuiltMap = memo(function LidarBuiltMap({ grid }: { grid: OccupancyGrid }) {
   const mapRef = useLidarMap();
   const { w, h } = worldSize(grid);
   const cx = grid.origin.x + w / 2;
@@ -129,7 +129,7 @@ export function LidarBuiltMap({ grid }: { grid: OccupancyGrid }) {
       </points>
     </>
   );
-}
+});
 
 /** The latest sweep: faint rays from the lidar and bright dots where they hit. */
 export function LiveScan() {

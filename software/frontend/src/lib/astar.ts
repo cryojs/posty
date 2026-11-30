@@ -1,12 +1,5 @@
 import type { OccupancyGrid, Point2D } from '../robot/types';
-import {
-  type Cell,
-  cellIndex,
-  cellToWorld,
-  inBounds,
-  isBlocked,
-  worldToCell,
-} from './grid';
+import { type Cell, cellToWorld, OCCUPIED, worldToCell } from './grid';
 
 /** Extra cost for cells right next to an obstacle, so paths keep off walls (a tiny costmap inflation). */
 const NEAR_WALL_PENALTY = 2.5;
@@ -22,103 +15,166 @@ const NEIGHBORS: Array<[number, number, number]> = [
   [-1, -1, Math.SQRT2],
 ];
 
-function nearWall(grid: OccupancyGrid, c: Cell): boolean {
-  for (const [dx, dy] of NEIGHBORS) {
-    if (isBlocked(grid, { cx: c.cx + dx, cy: c.cy + dy })) return true;
+/**
+ * Per-grid lookup tables, built once and reused for every plan on that grid:
+ * `blocked` (occupied or unknown) and `near` (blocked, or touching a blocked cell or the edge).
+ * Planning a route asks these questions millions of times, so a table lookup instead of
+ * re-checking eight neighbours each time is most of the speed.
+ */
+interface Masks {
+  blocked: Uint8Array;
+  near: Uint8Array;
+}
+const masks = new WeakMap<OccupancyGrid['data'], Masks>();
+
+function masksFor(grid: OccupancyGrid): Masks {
+  let m = masks.get(grid.data);
+  if (m && m.blocked.length === grid.width * grid.height) return m;
+  const { width: w, height: h, data } = grid;
+  const blocked = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const v = data[i];
+    if (v === OCCUPIED || v < 0) blocked[i] = 1;
   }
-  return false;
+  const near = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      // the edge counts: off the map is blocked
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
+        near[y * w + x] = 1;
+        continue;
+      }
+      const i = y * w + x;
+      if (blocked[i - 1] || blocked[i + 1] || blocked[i - w] || blocked[i + w] || blocked[i - w - 1] || blocked[i - w + 1] || blocked[i + w - 1] || blocked[i + w + 1]) near[i] = 1;
+    }
+  m = { blocked, near };
+  masks.set(grid.data, m);
+  return m;
 }
 
-/** Minimal binary heap keyed on f-score. */
+/** Scratch space for A*, kept between plans so each one doesn't allocate megabytes. */
+let scratch: { n: number; g: Float64Array; came: Int32Array; closed: Uint8Array } | null = null;
+
+/** Minimal binary heap keyed on f-score, in flat arrays. */
 class MinHeap {
-  private items: Array<{ idx: number; f: number }> = [];
-  get size() {
-    return this.items.length;
-  }
-  push(idx: number, f: number) {
-    const a = this.items;
-    a.push({ idx, f });
-    let i = a.length - 1;
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (a[p].f <= a[i].f) break;
-      [a[p], a[i]] = [a[i], a[p]];
-      i = p;
+  private idx = new Int32Array(1024);
+  private f = new Float64Array(1024);
+  size = 0;
+  push(i: number, f: number) {
+    if (this.size === this.idx.length) {
+      const idx = new Int32Array(this.size * 2);
+      const ff = new Float64Array(this.size * 2);
+      idx.set(this.idx);
+      ff.set(this.f);
+      this.idx = idx;
+      this.f = ff;
+    }
+    const I = this.idx;
+    const F = this.f;
+    let k = this.size++;
+    I[k] = i;
+    F[k] = f;
+    while (k > 0) {
+      const p = (k - 1) >> 1;
+      if (F[p] <= F[k]) break;
+      const ti = I[p];
+      I[p] = I[k];
+      I[k] = ti;
+      const tf = F[p];
+      F[p] = F[k];
+      F[k] = tf;
+      k = p;
     }
   }
   pop(): number {
-    const a = this.items;
-    const top = a[0];
-    const last = a.pop()!;
-    if (a.length > 0) {
-      a[0] = last;
-      let i = 0;
+    const I = this.idx;
+    const F = this.f;
+    const top = I[0];
+    const n = --this.size;
+    if (n > 0) {
+      I[0] = I[n];
+      F[0] = F[n];
+      let k = 0;
       for (;;) {
-        const l = 2 * i + 1;
+        const l = 2 * k + 1;
         const r = l + 1;
-        let m = i;
-        if (l < a.length && a[l].f < a[m].f) m = l;
-        if (r < a.length && a[r].f < a[m].f) m = r;
-        if (m === i) break;
-        [a[m], a[i]] = [a[i], a[m]];
-        i = m;
+        let m = k;
+        if (l < n && F[l] < F[m]) m = l;
+        if (r < n && F[r] < F[m]) m = r;
+        if (m === k) break;
+        const ti = I[m];
+        I[m] = I[k];
+        I[k] = ti;
+        const tf = F[m];
+        F[m] = F[k];
+        F[k] = tf;
+        k = m;
       }
     }
-    return top.idx;
+    return top;
   }
 }
 
 /** 8-connected A* over grid cells. No corner cutting. Returns cells start..goal, or null. */
 export function astarCells(grid: OccupancyGrid, start: Cell, goal: Cell): Cell[] | null {
-  if (isBlocked(grid, start) || isBlocked(grid, goal)) return null;
-  const n = grid.width * grid.height;
-  const g = new Float64Array(n).fill(Infinity);
-  const came = new Int32Array(n).fill(-1);
-  const closed = new Uint8Array(n);
-  const h = (c: Cell) => Math.hypot(c.cx - goal.cx, c.cy - goal.cy);
+  const w = grid.width;
+  const hgt = grid.height;
+  const out = (c: Cell) => c.cx < 0 || c.cy < 0 || c.cx >= w || c.cy >= hgt;
+  if (out(start) || out(goal)) return null;
+  const { blocked, near } = masksFor(grid);
+  const startIdx = start.cy * w + start.cx;
+  const goalIdx = goal.cy * w + goal.cx;
+  if (blocked[startIdx] || blocked[goalIdx]) return null;
 
-  const startIdx = cellIndex(grid, start);
-  const goalIdx = cellIndex(grid, goal);
+  const n = w * hgt;
+  if (!scratch || scratch.n !== n) scratch = { n, g: new Float64Array(n), came: new Int32Array(n), closed: new Uint8Array(n) };
+  const { g, came, closed } = scratch;
+  g.fill(Infinity);
+  came.fill(-1);
+  closed.fill(0);
+  const gx = goal.cx;
+  const gy = goal.cy;
+  const h = (x: number, y: number) => Math.hypot(x - gx, y - gy);
+
   g[startIdx] = 0;
   const open = new MinHeap();
-  open.push(startIdx, h(start));
+  open.push(startIdx, h(start.cx, start.cy));
 
   while (open.size > 0) {
     const cur = open.pop();
     if (cur === goalIdx) break;
     if (closed[cur]) continue;
     closed[cur] = 1;
-    const c: Cell = { cx: cur % grid.width, cy: Math.floor(cur / grid.width) };
+    const cx = cur % w;
+    const cy = (cur - cx) / w;
 
-    for (const [dx, dy, step] of NEIGHBORS) {
-      const nb: Cell = { cx: c.cx + dx, cy: c.cy + dy };
-      if (!inBounds(grid, nb) || isBlocked(grid, nb)) continue;
-      // no squeezing diagonally between two blocked cells
-      if (dx !== 0 && dy !== 0) {
-        if (
-          isBlocked(grid, { cx: c.cx + dx, cy: c.cy }) ||
-          isBlocked(grid, { cx: c.cx, cy: c.cy + dy })
-        )
-          continue;
-      }
-      const ni = cellIndex(grid, nb);
+    for (let k = 0; k < 8; k++) {
+      const [dx, dy, step] = NEIGHBORS[k];
+      const x = cx + dx;
+      const y = cy + dy;
+      if (x < 0 || y < 0 || x >= w || y >= hgt) continue;
+      const ni = y * w + x;
+      if (blocked[ni]) continue;
+      // no squeezing diagonally between two blocked cells (both are on the map: cur and ni are)
+      if (dx !== 0 && dy !== 0 && (blocked[cy * w + x] || blocked[y * w + cx])) continue;
       if (closed[ni]) continue;
-      const cost = g[cur] + step + (nearWall(grid, nb) ? NEAR_WALL_PENALTY : 0);
+      const cost = g[cur] + step + (near[ni] ? NEAR_WALL_PENALTY : 0);
       if (cost < g[ni]) {
         g[ni] = cost;
         came[ni] = cur;
-        open.push(ni, cost + h(nb));
+        open.push(ni, cost + h(x, y));
       }
     }
   }
 
   if (startIdx !== goalIdx && came[goalIdx] === -1) return null;
-  const out: Cell[] = [];
+  const cells: Cell[] = [];
   for (let i = goalIdx; i !== -1; i = came[i]) {
-    out.push({ cx: i % grid.width, cy: Math.floor(i / grid.width) });
+    const cx = i % w;
+    cells.push({ cx, cy: (i - cx) / w });
     if (i === startIdx) break;
   }
-  return out.reverse();
+  return cells.reverse();
 }
 
 /**
@@ -126,17 +182,19 @@ export function astarCells(grid: OccupancyGrid, start: Cell, goal: Cell): Cell[]
  * With `clearance`, cells touching an obstacle also count as blocked, so shortcuts keep
  * the robot's body off walls.
  */
-export function lineOfSight(
-  grid: OccupancyGrid,
-  a: Point2D,
-  b: Point2D,
-  clearance = false,
-): boolean {
-  const steps = Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) / grid.resolution) * 4);
+export function lineOfSight(grid: OccupancyGrid, a: Point2D, b: Point2D, clearance = false): boolean {
+  const { blocked, near } = masksFor(grid);
+  const { width: w, height: h, resolution: res } = grid;
+  const ox = grid.origin.x;
+  const oy = grid.origin.y;
+  const steps = Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) / res) * 4);
   for (let i = 0; i <= steps; i++) {
     const t = steps === 0 ? 0 : i / steps;
-    const c = worldToCell(grid, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-    if (isBlocked(grid, c) || (clearance && nearWall(grid, c))) return false;
+    const cx = Math.floor((a.x + (b.x - a.x) * t - ox) / res);
+    const cy = Math.floor((a.y + (b.y - a.y) * t - oy) / res);
+    if (cx < 0 || cy < 0 || cx >= w || cy >= h) return false;
+    const ci = cy * w + cx;
+    if (blocked[ci] || (clearance && near[ci])) return false;
   }
   return true;
 }
