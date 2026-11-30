@@ -733,8 +733,11 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--color-mail-blue
 .how-play { position: relative; display: block; width: 100%; height: 100%; cursor: pointer; }
 .how-play img { transition: transform .6s ease; }
 .how-play:hover img { transform: scale(1.03); }
-.how-play-label { position: absolute; left: 50%; bottom: 9%; translate: -50% 0; rotate: -2deg; display: inline-flex; align-items: center; gap: .6rem; padding: .7rem 1.5rem; font-size: clamp(1.1rem, 2vw, 1.45rem); white-space: nowrap; transition: translate .15s; }
-.how-play:hover .how-play-label, .how-play:focus-visible .how-play-label { translate: -50% -4px; --peel: 29px; }
+/* a dark veil over the thumbnail so the play button stands out; it lifts a little on hover */
+.how-play::before { content: ''; position: absolute; inset: 0; z-index: 1; background: rgba(20, 26, 44, .5); transition: background .2s; }
+.how-play:hover::before, .how-play:focus-visible::before { background: rgba(20, 26, 44, .38); }
+.how-play-label { position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; rotate: -2deg; display: inline-flex; align-items: center; gap: .6rem; padding: .7rem 1.5rem; font-size: clamp(1.1rem, 2vw, 1.45rem); white-space: nowrap; transition: translate .15s; }
+.how-play:hover .how-play-label, .how-play:focus-visible .how-play-label { translate: -50% calc(-50% - 4px); --peel: 29px; }
 .how-postcard-stamp { position: absolute; top: -1.75rem; right: -1.25rem; width: 6.5rem; height: 7.75rem; rotate: 7deg; filter: drop-shadow(1px 3px 2px #1f2a4455); }
 .how-postcard-postmark { position: absolute; top: -1.1rem; right: 3.6rem; width: 12rem; color: #1f2a4480; rotate: -9deg; pointer-events: none; }
 
