@@ -254,7 +254,7 @@ export function HowItWorks() {
       {/* materials */}
       <section className="how-kraft">
         <div className="how-section">
-          <SectionTitle text="what's inside">Mostly hoverboard, a little computer, and a lot of tape.</SectionTitle>
+          <SectionTitle text="what's inside">Mostly wood, a little computer, and a lot of tape.</SectionTitle>
           <WhatsInside />
         </div>
       </section>
