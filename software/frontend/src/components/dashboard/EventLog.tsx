@@ -118,7 +118,10 @@ export function EventLog({ title }: { title?: ReactNode }) {
               <span className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full ${l.kind === 'voice' ? VOICE_TONE : TONE[l.level]}`}>
                 <Icon className="text-[14px]" />
               </span>
-              <span className="min-w-0 flex-1 text-[13px] leading-snug text-ink">{l.message}</span>
+              <span className="min-w-0 flex-1 text-[13px] leading-snug text-ink">
+                {l.message}
+                {(l.count ?? 1) > 1 && <span className="ml-1.5 rounded-full bg-ink/10 px-1.5 font-mono text-[10px] text-ink-soft">×{l.count}</span>}
+              </span>
               <span className="flex shrink-0 flex-col items-end gap-0.5">
                 <time className="font-mono text-[10px] tabular-nums text-ink-faint">{fmtTime(l.time)}</time>
                 {jump && <LocateIcon className="text-[12px] text-ink-faint transition-colors group-hover:text-mail-blue" />}

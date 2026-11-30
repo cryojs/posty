@@ -42,6 +42,11 @@ function subscribe(notify: () => void) {
   };
 }
 
+/** Whether a team member is signed in on this browser, outside React. */
+export function isSignedIn(): boolean {
+  return readSession();
+}
+
 /** Shared across routes, refreshes, and tabs on this origin. */
 export function useAuth(): { status: 'in' | 'out' } {
   const signedIn = useSyncExternalStore(subscribe, readSession, () => false);

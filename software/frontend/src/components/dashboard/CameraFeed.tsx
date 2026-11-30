@@ -22,7 +22,7 @@ function OnboardCamera() {
     look.set(x + Math.cos(pose.theta) * 3, 0.3, z - Math.sin(pose.theta) * 3);
     cam.lookAt(look);
   });
-  return <PerspectiveCamera ref={ref} makeDefault fov={70} near={0.05} far={30} />;
+  return <PerspectiveCamera ref={ref} makeDefault fov={70} near={0.05} far={32} />;
 }
 
 function Clock() {
@@ -65,23 +65,21 @@ export function CameraFeed({ plan, streamUrl }: { plan: FloorPlan; streamUrl?: s
 
   const live = !!streamUrl && state === 'live';
   const src = streamUrl ? `${streamUrl}${streamUrl.includes('?') ? '&' : '?'}attempt=${attempt}` : undefined;
-  const caption = !streamUrl
-    ? ' (drawn from the map, not a real camera)'
-    : live
+  const caption = !streamUrl || live
       ? ''
       : state === 'connecting'
         ? ' (looking for the webcam… showing the map view)'
         : ' (no webcam stream, showing the map view)';
 
   return (
-    <figure className="sketch-soft bg-card p-1.5 pb-0.5">
-      <div className="relative aspect-video overflow-hidden bg-ink">
+    <figure className="cr-card -rotate-[0.5deg] p-2 pb-1">
+      <div className="relative aspect-video overflow-hidden rounded-[6px] bg-ink">
         {!live && (
           <Canvas flat dpr={1} gl={{ antialias: false }}>
             <color attach="background" args={[COLORS.background]} />
-            <fog attach="fog" args={[COLORS.background, 3, 12]} />
+            <fog attach="fog" args={[COLORS.background, 8, 30]} />
             <OnboardCamera />
-            <SceneContents plan={plan} interactive={false} />
+            <SceneContents plan={plan} interactive={false} pov />
           </Canvas>
         )}
         {src && (

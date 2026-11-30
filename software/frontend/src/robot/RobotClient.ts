@@ -1,6 +1,7 @@
 import type { ScreenContext } from './context';
 import type { VoiceCommand, VoiceOsPresence } from './voice';
 import type { Building, FloorPlan, Goal, LaserScan, LogEntry, Point2D, Pose2D, RobotSnapshot } from './types';
+import type { WorldView } from './world';
 
 /**
  * Everything the UI needs from a robot. The simulator implements it today;
@@ -18,6 +19,8 @@ export interface RobotClient {
   getFloorPlan(): FloorPlan;
   /** Every floor and elevator. */
   getBuilding(): Building;
+  /** the simulator only: furniture and people the map leaves out, for the robot's camera */
+  getWorld?(): WorldView | null;
   getSnapshot(): RobotSnapshot;
 
   /** Called whenever robot state changes (pose updates arrive at ~20 Hz). */

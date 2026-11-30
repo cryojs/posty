@@ -1,5 +1,5 @@
 import { Line } from '@react-three/drei';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { OCCUPIED } from '../../lib/grid';
 import type { OccupancyGrid } from '../../robot/types';
@@ -14,16 +14,21 @@ const OUTLINE_MAX_CELLS = 20_000;
  * cells merged into one box), then on small maps traces the outer outline of
  * each wall blob in ink, so it reads like a pen drawing instead of a pile of cubes.
  */
-export function GridWalls({
+export const GridWalls = memo(function GridWalls({
   grid,
   outline = true,
   height = WALL_HEIGHT,
   opacity = 1,
+  color = COLORS.wall,
+  base = 0,
 }: {
   grid: OccupancyGrid;
   outline?: boolean;
   height?: number;
   opacity?: number;
+  color?: string;
+  /** how far above the floor the boxes start (m) */
+  base?: number;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
 
@@ -93,21 +98,21 @@ export function GridWalls({
     runs.forEach(([cx, cy, len], i) => {
       const x = grid.origin.x + (cx + len / 2) * r;
       const y = grid.origin.y + (cy + 0.5) * r;
-      m.makeScale(len, 1, 1).setPosition(x, height / 2, -y);
+      m.makeScale(len, 1, 1).setPosition(x, base + height / 2, -y);
       mesh.setMatrixAt(i, m);
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [runs, grid, height]);
+  }, [runs, grid, height, base]);
 
   const r = grid.resolution;
   return (
     <>
       <instancedMesh key={runs.length} ref={ref} args={[undefined, undefined, runs.length]} castShadow receiveShadow>
         <boxGeometry args={[r, height, r]} />
-        <meshStandardMaterial color={COLORS.wall} roughness={0.95} transparent={opacity < 1} opacity={opacity} />
+        <meshStandardMaterial color={color} roughness={0.95} transparent={opacity < 1} opacity={opacity} />
       </instancedMesh>
       {segments.length > 0 && <Line points={segments} segments color={COLORS.ink} lineWidth={1.6} />}
     </>
   );
-}
+});

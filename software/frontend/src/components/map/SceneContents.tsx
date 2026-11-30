@@ -1,14 +1,16 @@
 import { Grid, useTexture } from '@react-three/drei';
 import type { ThreeEvent } from '@react-three/fiber';
-import { Suspense, useLayoutEffect } from 'react';
+import { memo, Suspense, useLayoutEffect } from 'react';
 import * as THREE from 'three';
 import { useRobot } from '../../robot/store';
-import type { FloorPlan } from '../../robot/types';
+import type { FloorPlan, Obstacle } from '../../robot/types';
 import { worldSize } from '../../lib/grid';
 import { GridWalls } from './GridWalls';
 import { LidarBuiltMap, LiveScan } from './LidarLayers';
 import { ElevatorMarker, GoalMarker, ObstacleLayer } from './Markers';
 import { PathLine } from './PathLine';
+import { FloorDecor } from './FloorDecor';
+import { PovWalls, PovWorld } from './PovWorld';
 import { RobotMarker } from './RobotMarker';
 import { COLORS, fromScene } from './coords';
 
@@ -19,7 +21,7 @@ export function isLargeMap(plan: FloorPlan): boolean {
 }
 
 /** The architect's drawing printed on the floor, lined up cell-for-cell with the grid. */
-function PlanFloor({ plan, url }: { plan: FloorPlan; url: string }) {
+const PlanFloor = memo(function PlanFloor({ plan, url, tint }: { plan: FloorPlan; url: string; tint?: string }) {
   const tex = useTexture(url);
   useLayoutEffect(() => {
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -30,19 +32,43 @@ function PlanFloor({ plan, url }: { plan: FloorPlan; url: string }) {
   return (
     <mesh rotation-x={-Math.PI / 2} position={[plan.grid.origin.x + w / 2, 0.002, -(plan.grid.origin.y + h / 2)]} receiveShadow>
       <planeGeometry args={[w, h]} />
-      <meshBasicMaterial map={tex} toneMapped={false} />
+      <meshBasicMaterial map={tex} color={tint ?? '#ffffff'} toneMapped={false} />
     </mesh>
   );
+});
+
+/**
+ * The robot's route and goal. These change every tick while it drives, so they get their own
+ * component: the rest of the scene (walls, furniture, people) doesn't re-render as it moves.
+ */
+function RouteLayer() {
+  const path = useRobot((s) => s.snapshot?.path);
+  const goal = useRobot((s) => s.snapshot?.goal);
+  const status = useRobot((s) => s.snapshot?.status);
+  const trip = useRobot((s) => s.snapshot?.trip);
+  return (
+    <>
+      {path && path.length > 1 && <PathLine path={path} color={COLORS.route} />}
+      {goal && status !== 'arrived' && status !== 'cancelled' && (
+        // on another floor the marker sits at the elevator door until the robot gets there
+        <GoalMarker position={trip && trip.stage !== 'to_destination' ? trip.door : goal.position} color={COLORS.goal} />
+      )}
+    </>
+  );
 }
+
+const NO_OBSTACLES: Obstacle[] = [];
 
 /**
  * Everything in the world. Shared by the main map and the robot's POV camera;
  * `interactive` adds click handling and UI overlays that make no sense in the POV.
  * The POV camera always shows the real walls (it's a camera, it sees the building)
- * and never the lidar overlays.
+ * and never the lidar overlays; with `pov` it also sees what the maps leave out:
+ * full-height walls, desks, and the simulator's furniture and people (PovWorld).
  */
-export function SceneContents({ plan, interactive = true }: { plan: FloorPlan; interactive?: boolean }) {
-  const snapshot = useRobot((s) => s.snapshot);
+export function SceneContents({ plan, interactive = true, pov = false }: { plan: FloorPlan; interactive?: boolean; pov?: boolean }) {
+  // only what changes rarely: the route and goal re-render on their own (RouteLayer)
+  const obstacles = useRobot((s) => s.snapshot?.obstacles ?? NO_OBSTACLES);
   const previewPath = useRobot((s) => s.previewPath);
   const pendingGoal = useRobot((s) => s.pendingGoal);
   const mapClick = useRobot((s) => s.mapClick);
@@ -98,9 +124,12 @@ export function SceneContents({ plan, interactive = true }: { plan: FloorPlan; i
       </mesh>
       {showPlan && (
         <Suspense fallback={null}>
-          <PlanFloor plan={plan} url={plan.planImage!} />
+          {/* on camera the drawing reads as flooring: same lines, a warm terrazzo tone */}
+          <PlanFloor plan={plan} url={plan.planImage!} tint={pov ? '#d9ccb4' : undefined} />
         </Suspense>
       )}
+      {/* the rooms' furniture layout on the drawing (the camera sees the real thing instead) */}
+      {showPlan && !pov && <FloorDecor floor={plan.floor} />}
       {!showPlan && (
         <Grid
           args={[w, h]}
@@ -115,23 +144,16 @@ export function SceneContents({ plan, interactive = true }: { plan: FloorPlan; i
         />
       )}
 
-      {showWalls && <GridWalls grid={plan.grid} />}
+      {showWalls && (pov ? <PovWalls plan={plan} /> : <GridWalls grid={plan.grid} />)}
+      {pov && <PovWorld floor={plan.floor} />}
       {showLidar && <LidarBuiltMap grid={plan.grid} />}
       {showLidar && <LiveScan />}
       {elevators.map((e) => (
         <ElevatorMarker key={e.id} position={e.doors[plan.floor]} />
       ))}
-      <ObstacleLayer obstacles={(snapshot?.obstacles ?? []).filter((o) => o.floor === plan.floor)} />
+      <ObstacleLayer obstacles={obstacles.filter((o) => o.floor === plan.floor)} />
       <RobotMarker />
-
-      {snapshot && snapshot.path.length > 1 && <PathLine path={snapshot.path} color={COLORS.route} />}
-      {snapshot?.goal && snapshot.status !== 'arrived' && snapshot.status !== 'cancelled' && (
-        // on another floor the marker sits at the elevator door until the robot gets there
-        <GoalMarker
-          position={snapshot.trip && snapshot.trip.stage !== 'to_destination' ? snapshot.trip.door : snapshot.goal.position}
-          color={COLORS.goal}
-        />
-      )}
+      <RouteLayer />
 
       {interactive && (
         <>

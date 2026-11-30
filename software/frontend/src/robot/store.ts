@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { engLgWorld } from '../data/engLgWorld';
 import { buildingFor, currentMap } from '../data/maps';
 import { LidarMap } from '../lidar/LidarMap';
 import { pathLength } from '../lib/grid';
@@ -30,9 +31,25 @@ const PREVIEW_REFRESH_MS = 1000;
 const CONTEXT_EVERY_MS = 1000;
 const CONTEXT_MIN_GAP_MS = 150;
 
-/** The TMU floor plan by default; ?map=lidar (or VITE_MAP=slam) is Olive's lidar map. See data/maps.ts. */
-const BUILDING = buildingFor(currentMap());
 const ROBOT_RADIUS = import.meta.env.VITE_MAP === 'placeholder' ? 0 : 0.2;
+
+/** How far back (entries) and how long ago (ms) a repeat still folds into the earlier line. */
+const FOLD_WITHIN = 3;
+const FOLD_MS = 60_000;
+
+/**
+ * Add a log entry, newest first. Saying the same thing again soon after moves that line to the
+ * top with a count, instead of stacking up copies.
+ */
+export function addLog(logs: LogEntry[], e: LogEntry): LogEntry[] {
+  const i = logs
+    .slice(0, FOLD_WITHIN)
+    .findIndex((l) => l.message === e.message && l.kind === e.kind && l.level === e.level && e.time - l.time < FOLD_MS);
+  if (i < 0) return [e, ...logs].slice(0, MAX_LOG);
+  const old = logs[i];
+  const folded: LogEntry = { ...old, time: e.time, at: e.at ?? old.at, floor: e.floor ?? old.floor, count: (old.count ?? 1) + 1 };
+  return [folded, ...logs.slice(0, i), ...logs.slice(i + 1)];
+}
 
 /** ?robot=ws://pi:9090 in the address bar beats VITE_ROSBRIDGE_URL, so one build can reach any robot. */
 export function rosbridgeUrl(): string {
@@ -146,12 +163,17 @@ export const useRobot = create<RobotStore>((set, get) => {
 
     attach(mode, opts = {}) {
       const demo = !!opts.demo;
+      // read when connecting, not when the app loads: signing in changes the default map
+      const map = currentMap();
+      // /demo gets a cleaned copy of the lidar scan; the pretend robot on the TMU plan gets
+      // the furniture and people the drawing leaves out
+      const building = buildingFor(map, demo);
       let client: RobotClient;
       try {
         client =
           mode === 'ros'
-            ? createRosbridgeClient(rosbridgeUrl(), BUILDING, { robotRadius: ROBOT_RADIUS || 0.25 })
-            : new SimRobotClient(BUILDING, { robotRadius: ROBOT_RADIUS });
+            ? createRosbridgeClient(rosbridgeUrl(), building, { robotRadius: ROBOT_RADIUS || 0.25 })
+            : new SimRobotClient(building, { robotRadius: ROBOT_RADIUS, world: map === 'plan' ? engLgWorld : undefined });
       } catch (e) {
         set({ error: (e as Error).message });
         return () => {};
@@ -185,7 +207,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         lastObstacles = snapshot.obstacles;
         lastFloor = snapshot.floor;
       });
-      const unlog = client.onLog((e) => set((s) => ({ logs: [e, ...s.logs].slice(0, MAX_LOG) })));
+      const unlog = client.onLog((e) => set((s) => ({ logs: addLog(s.logs, e) })));
       const unvoice = client.onVoice?.((c) => heard(c)) ?? (() => {});
       const unpresence = client.onVoiceOs?.((voiceos) => set({ voiceos })) ?? (() => {});
       // tell the voice side what's on screen: every second, and soon after the mouse moves

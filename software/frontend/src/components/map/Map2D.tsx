@@ -7,6 +7,7 @@ import type { LidarMap } from '../../lidar/LidarMap';
 import { useRobot } from '../../robot/store';
 import type { FloorPlan, Point2D } from '../../robot/types';
 import { COLORS } from './coords';
+import { drawFixtures, planFixtures } from './FloorDecor';
 
 /** world → screen: sx = tx + x * scale, sy = ty - y * scale (y up, like the map) */
 interface ViewXf {
@@ -229,6 +230,9 @@ export function Map2D({ plan, mini = false }: { plan: FloorPlan; mini?: boolean 
         c.globalAlpha = st.layers.lidar && plan.planImage ? 0.85 : 1;
         c.drawImage(bg.current, x0, y0, x1 - x0, y1 - y0);
         c.globalAlpha = 1;
+        // the rooms' furniture layout
+        const world = st.client?.getWorld?.();
+        if (world) drawFixtures(c, planFixtures(world.furniture, plan.floor), S, scale);
       }
       if (lidar && lidarCanvas.current) {
         c.imageSmoothingEnabled = false;

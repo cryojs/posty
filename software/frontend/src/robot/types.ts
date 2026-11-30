@@ -235,4 +235,6 @@ export interface LogEntry {
   /** where it happened (map frame), so the UI can jump there */
   at?: Point2D;
   floor?: number;
+  /** how many times in a row this was said (the logbook folds repeats into one line) */
+  count?: number;
 }
