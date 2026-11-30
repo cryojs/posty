@@ -34,7 +34,7 @@ This is the map of every link in Posty, from the web page down to the wheels: th
 | Lidar mount `base_link → base_laser` | Not in the CAD yet | `laser_x`, `laser_y`, `laser_yaw` launch arguments | Measure once it's bolted on |
 | Robot footprint | Deck and wheel positions from the CAD | `footprint` in [`nav2.yaml`](../software/slam/hotelbot_slam/config/nav2.yaml) | Assumes the axle is mid-deck. Measure |
 | Mapping | — | slam_toolbox, `robot.launch.py mode:=mapping` | Olivier saved a first LD19 map |
-| Deliveries | — | AMCL + Nav2, `robot.launch.py map:=…` | Configured. Not yet run on the robot |
+| Deliveries | — | AMCL + Nav2, `robot.launch.py map:=…` | Drove itself to its destinations on ENG LG at the Terminal Hacks demo (Nov 28, 2026) |
 | Floor plan ⇄ robot map | — | [`align_maps`](../software/slam/hotelbot_slam/hotelbot_slam/alignment/align_maps.py) → `alignment:=` → `/web/alignment` | Works. Run it once per saved map |
 | Control room ⇄ robot | — | [`RosbridgeRobotClient.ts`](../software/frontend/src/robot/RosbridgeRobotClient.ts) over rosbridge | Tested against a fake rosbridge ([`fake_rosbridge.py`](../software/frontend/tools/fake_rosbridge.py)) |
 | Voice (VoiceOS) → robot and control room | — | [`software/voice`](../software/voice) runs VoiceOS's tools over rosbridge (Nav2 goals, `/drive/stop`) and reports each command and reply on `/web/voice`. The control room shows them: a "heard" banner over the map, a voice tab and logbook entries. While VoiceOS runs it, `/web/voiceos` heartbeats turn the VoiceOS dot in the voice tab green | Works in VoiceOS on Windows against the fake robot. Not yet on the robot |
@@ -125,7 +125,7 @@ In the order the robot needs them:
    - where the axle sits on the deck, for the footprint
    - lidar position and heading
 2. **Powered bench checks with the wheels lifted:** the pending rows in Olivier's [bench table](../hardware/firmware/raspberry-pi/README.md#powered-tests-with-both-wheels-secured-clear-of-the-ground). Then the same with `esp32_bridge` and the control room's drive tab. See [bringup.md](bringup.md).
-3. **The first real deliveries:** map, align, deliver on one floor, and measure stopping distance.
+3. **Tune deliveries:** the first autonomous deliveries ran at the demo. Measure stopping distance and tune speeds and the footprint with the measurements above.
 4. **Collision checking on the real robot:** Nav2's Collision Monitor now sits between both command sources and the bridge ([`collision_monitor.yaml`](../software/slam/hotelbot_slam/config/collision_monitor.yaml)). Check it with the measured footprint, and make sure the lidar doesn't see part of the robot. Remote control keeps its lower speed limits until then.
 5. **The rest:**
    - multi-floor trips on the real robot (the simulator already does the elevator flow)

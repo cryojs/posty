@@ -73,7 +73,7 @@ On Windows, the repo's READMEs use `py -3` instead of `python3`.
 
 ## Team workflow
 
-The team is first-year university students on a hackathon deadline, and most are new to git and group projects. Explain git and GitHub steps in plain words. When the person needs to do something themselves, say exactly what to click or type, and why.
+The team is first-year university students who built Posty at a hackathon, and most are new to git and group projects. Explain git and GitHub steps in plain words. When the person needs to do something themselves, say exactly what to click or type, and why.
 
 Several teammates may each be using Claude Code at once. Sessions can't see each other, so GitHub is how everyone knows who is doing what:
 
@@ -85,4 +85,4 @@ Several teammates may each be using Claude Code at once. Sessions can't see each
 
 When suggesting new work, describe what to do, why, which files are involved, and when it counts as done so a fresh session can pick it up.
 
-**The goal is to win the hackathon, whose prompt is "a web app that integrates VoiceOS".** Rank work by what judges will see: the VoiceOS integration showing in the web app, a live demo, polish, and reliability. Housekeeping comes after.
+**Posty won first place at Terminal Hacks (November 2026; the prompt was "a web app that integrates VoiceOS"). It is now a portfolio project.** Rank work by what visitors to the site and the repo will see: the demo, polish, reliability, then code quality and docs.

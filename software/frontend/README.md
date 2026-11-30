@@ -4,12 +4,12 @@ The robot's public name is **Posty**, a little robot mail carrier. To rename it,
 
 The web app for the delivery robot. Its pages:
 
-- `/` is the home page: a living white-paper model city (`src/components/city/`) under papercraft lettering: the logo, **log in**, "meet posty." and a big **order** button into the control room (`/demo`).
+- `/` is the home page: an illustrated paper-cutout Paris (`src/components/city/`) with live traffic, people, Posty bots and the Eiffel Tower in its park, under cut-paper lettering: the logo, **log in**, "meet posty." and a big **order** button. **order** flies out of Paris to a paper globe, finds you and the nearest Posty, and zooms down onto the floor plan of the control room (`/demo`); that flight lives in `src/components/locate/`. **esc** or **skip the journey** jumps straight there.
 - `/classic` is the old home page (paper town where Posty drops in).
-- `/city` is the city on its own, as a test bench.
+- `/city` is the city on its own, and `/globe` the paper globe, as test benches.
 - `/demo` is the public control room, running on a simulated robot. No login.
 - `/control` is the team control room behind a login: the local team password (see [Team login](#team-login)).
-- `/how` is how Posty works: the voice-to-wheels route, the parts list and the build timeline. Its words, parts and photos live in `src/data/how.ts`, and its media in `public/how/`. To fill an empty photo slot, add the file and set its `src`.
+- `/how` is how Posty works: the demo video, the voice-to-wheels route, how it drives itself (lidar mapping, AMCL, A* and Nav2), what's inside, the build timeline and the team. Its words, parts, steps, photos and team list live in `src/data/how.ts`, and its media in `public/how/`. To fill an empty photo slot, add the file and set its `src`.
 - `/build` holds the build photos. Put images in `public/build/` and list them in `src/data/build.ts`.
 
 Outside links (GitHub, Devpost) live in `src/brand.ts`.
@@ -27,11 +27,11 @@ npm run build      # typecheck + production build
 ## Look and feel
 
 The site is meant to look hand-made, not corporate:
-- **Theme:** airmail post. Cream paper, navy ink, red/blue airmail stripes, stamps and postmarks.
-- **Fonts:** Bricolage Grotesque for text, Caveat for handwritten notes, Courier Prime for telemetry.
-- **Shared styles:** the reusable CSS bits live in `src/index.css`: `.sketch`, `.airmail`, `.stamp`, `.tape`, `.marker`, `.ruled`, `.btn-stamp` and `.btn-paper`.
+- **Theme:** airmail post in coloured paper. A sky-blue desk, cream paper cards, navy ink, red/blue airmail stripes, stamps, postmarks and green tape.
+- **Fonts:** Fredoka for headings, labels and buttons, Bricolage Grotesque for text, Bagel Fat One and Fraunces for the cut-paper titles, Caveat for handwritten notes, Courier Prime for telemetry.
+- **Shared styles:** the reusable CSS bits live in `src/index.css`. Buttons are `.sticker` die-cut stickers: clickable ones peel at the corner and peel more on hover, ones you can't click lie flat, and `.sticker-sm`, `.sticker-flat`, `.sticker-red`, `.sticker-blue` and `.sticker-yellow` vary them. The control room is built from the `.cr-*` classes (`.cr-card`, `.cr-title`, `.cr-label`, `.cr-seg`, `.cr-key`, `.cr-tag`, `.cr-kbd`). Older bits: `.airmail`, `.stamp`, `.tape`, `.marker`, `.ruled`.
 - **Doodles:** the hand-drawn SVGs (robot, arrows, postmark, stamp, logo) are in `src/components/doodles.tsx`.
-- **Home intro:** in `src/components/home/HomeScene.tsx`. The camera starts up in the sky beside Posty, with a pile of parcels waiting on the plaza far below. It hangs for a beat, then drops while the camera swoops down after it. On landing the camera shakes and punches in, the postmark stamps the plaza, paper dust puffs out, and the pile of cardboard parcels it landed on goes flying, tumbling and bouncing before the boxes settle. Then the camera glides back to the slow orbit. Before any of that, a short "packing the parcels…" card covers the page while the fonts load and every shader and texture is warmed up, so the animation never stalls partway through. Then the UI fades in. The ground is one paper town map drawn on a canvas (`groundTexture` in `src/components/home/textures.ts`): lawns, a ring road, footpaths and a stamp-shaped plaza. Its layout lives in `GROUND`, which the trees use to stay off the road. Props stand outside the camera's orbit, so nothing ever comes between the camera and the robot.
+- **Classic home intro** (`/classic`): in `src/components/home/HomeScene.tsx`. The camera starts up in the sky beside Posty, with a pile of parcels waiting on the plaza far below. It hangs for a beat, then drops while the camera swoops down after it. On landing the camera shakes and punches in, the postmark stamps the plaza, paper dust puffs out, and the pile of cardboard parcels it landed on goes flying, tumbling and bouncing before the boxes settle. Then the camera glides back to the slow orbit. Before any of that, a short "packing the parcels…" card covers the page while the fonts load and every shader and texture is warmed up, so the animation never stalls partway through. Then the UI fades in. The ground is one paper town map drawn on a canvas (`groundTexture` in `src/components/home/textures.ts`): lawns, a ring road, footpaths and a stamp-shaped plaza. Its layout lives in `GROUND`, which the trees use to stay off the road. Props stand outside the camera's orbit, so nothing ever comes between the camera and the robot.
 - **Control room loading screen:** in `src/components/Launch.tsx`. It waits for the robot connection and plays once per browser session.
 - Both respect `prefers-reduced-motion`.
 
@@ -39,7 +39,7 @@ The site is meant to look hand-made, not corporate:
 
 ```
 src/robot/RobotClient.ts      interface the UI talks to
-src/robot/SimRobotClient.ts   simulator: A* routes, turn-then-drive motion, Nav2-like status
+src/robot/SimRobotClient.ts   simulator: A* routes replanned around what its lidar sees, people who step aside for it, turn-then-drive motion, Nav2-like status
 src/robot/RosbridgeRobotClient.ts  the real robot over rosbridge: Nav2 goals, remote control, motors (topics listed inside)
 src/robot/ros/Rosbridge.ts    small rosbridge v2 client (topics, services, ROS 2 actions, reconnects)
 src/robot/ros/alignment.ts    floor plan <-> robot map transform from align_maps
@@ -109,7 +109,7 @@ The **logbook** lists what the robot did, newest first, with an icon for each ki
 
 ## The sidebar
 
-Top to bottom: a status line (what Posty is doing, where it's going, distance, ETA and speed while it moves, battery when known), the **motors** card (real robot only), the **deliver a parcel** / **drive it yourself** tabs, then the camera and the logbook sharing one tab strip (camera first).
+Top to bottom: Posty's camera, the status card (what Posty is doing, where it's going, ETA, distance and speed), **motion** (speed, turning and each wheel), **voice**, the **motors** card (real robot only), a folder with two tabs, **deliver a parcel** and **drive it yourself**, then **landmarks**, **demo toys** (`/demo` only), the folded-up **logbook** and the keyboard shortcuts. The battery shows over the map, beside **back to posty**.
 
 - **Deliver**: pick a room or click the map, then **send**. **stop** and **go home** sit below. On the real robot, **… lost? set where it is on the map** tells localization where the robot is: click where it stands, then click the way it faces (this publishes `/initialpose`, like RViz's 2D Pose Estimate).
 - **Drive**: remote control. Hold a pad button, or WASD / arrows while the tab is open; the pad button the keys match lights up, corners included. Speeds are slow, normal (the default) and fast (the robot's remote-control limit); hold Shift to go fast. Commands go out 10 times a second and stop when you let go, switch tabs or leave the window; the robot also stops by itself half a second after the last command. Driving takes over from a delivery and calls it off. The simulator drives too, so `/demo` shows it.
