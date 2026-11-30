@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BRAND, LINKS } from '../brand';
 import { CutLetters } from '../components/CutLetters';
@@ -133,13 +133,57 @@ function WhatsInside() {
   );
 }
 
-/** Photos on a string, oldest on the left. */
+/**
+ * Photos on a string, oldest on the left. Scroll it sideways, drag it with the mouse, or use
+ * the arrows; there's no scrollbar, and the ends fade out so it reads as carrying on.
+ */
 function BuildLine() {
   const strip = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
+  const [ends, setEnds] = useState({ start: true, end: false });
+  const update = () => {
+    const el = strip.current;
+    if (el) setEnds({ start: el.scrollLeft < 8, end: el.scrollLeft + el.clientWidth > el.scrollWidth - 8 });
+  };
+  useEffect(() => {
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
   const nudge = (dir: number) => strip.current?.scrollBy({ left: dir * strip.current.clientWidth * 0.7, behavior: 'smooth' });
   return (
     <div className="relative">
-      <div ref={strip} className="how-line" tabIndex={0} aria-label="Build photos, oldest first">
+      <div
+        ref={strip}
+        className={`how-line ${ends.start ? '' : 'how-line-fade-l'} ${ends.end ? '' : 'how-line-fade-r'}`}
+        tabIndex={0}
+        aria-label="Build photos, oldest first"
+        onScroll={update}
+        onPointerDown={(e) => {
+          if (e.pointerType !== 'mouse' || e.button !== 0) return;
+          drag.current = { x: e.clientX, left: e.currentTarget.scrollLeft, moved: false };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          const dx = e.clientX - d.x;
+          if (!d.moved && Math.abs(dx) < 4) return;
+          if (!d.moved) {
+            d.moved = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            e.currentTarget.classList.add('how-line-dragging');
+          }
+          e.currentTarget.scrollLeft = d.left - dx;
+        }}
+        onPointerUp={(e) => {
+          drag.current = null;
+          e.currentTarget.classList.remove('how-line-dragging');
+        }}
+        onPointerCancel={(e) => {
+          drag.current = null;
+          e.currentTarget.classList.remove('how-line-dragging');
+        }}
+      >
         <ol className="how-line-track">
           {BUILD.map((m, i) => (
             <li key={m.title} className={`how-polaroid ${m.tall ? 'how-polaroid-tall' : ''}`} style={{ rotate: `${[-2, 1.5, -1, 2, -1.5, 1, -2.2, 1.6, -0.8][i % 9]}deg` }}>
@@ -154,10 +198,10 @@ function BuildLine() {
         </ol>
       </div>
       <div className="mt-6 flex justify-center gap-5">
-        <button type="button" className="sticker how-nudge relative" onClick={() => nudge(-1)} aria-label="Earlier photos">
+        <button type="button" className="sticker how-nudge relative" onClick={() => nudge(-1)} disabled={ends.start} aria-label="Earlier photos">
           ←
         </button>
-        <button type="button" className="sticker how-nudge relative" onClick={() => nudge(1)} aria-label="Later photos">
+        <button type="button" className="sticker how-nudge relative" onClick={() => nudge(1)} disabled={ends.end} aria-label="Later photos">
           →
         </button>
       </div>
@@ -219,7 +263,7 @@ export function HowItWorks() {
 
       {/* build */}
       <section className="how-section how-section-wide">
-        <SectionTitle text="how it came together">From a pile of parts to the first delivery, oldest first.</SectionTitle>
+        <SectionTitle text="how it came together">From the opening talk to first place, oldest first.</SectionTitle>
         <BuildLine />
       </section>
 

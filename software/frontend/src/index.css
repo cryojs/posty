@@ -826,7 +826,17 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--color-mail-blue
 .how-slip-barcode { width: 10rem; height: 1.8rem; margin-top: 1rem; opacity: .8; }
 
 /* the build: photos on a string */
-.how-line { overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 1.5rem; scrollbar-width: thin; scrollbar-color: #1f2a4440 transparent; }
+.how-line {
+  --fade-l: 0rem; --fade-r: 0rem;
+  overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 1.5rem; scrollbar-width: none; cursor: grab;
+  /* the string carries on past the edges: fade out whichever end has more photos */
+  mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+}
+.how-line::-webkit-scrollbar { display: none; }
+.how-line-fade-l { --fade-l: min(9rem, 12vw); }
+.how-line-fade-r { --fade-r: min(9rem, 12vw); }
+.how-line-dragging { cursor: grabbing; scroll-snap-type: none; user-select: none; }
+.how-line-dragging * { pointer-events: none; }
 .how-line:focus-visible { outline: 3px solid var(--color-mail-blue); outline-offset: -3px; }
 .how-line-track {
   position: relative; display: flex; align-items: flex-start; gap: 2.75rem; width: max-content;

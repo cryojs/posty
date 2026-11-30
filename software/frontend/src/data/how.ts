@@ -66,15 +66,15 @@ export interface Moment {
 }
 
 export const BUILD: Moment[] = [
-  { title: 'a pile of parts' },
-  { title: 'the motor mount, in CAD', src: 'how/cad.jpg' },
+  { title: 'the start', src: 'how/the-start.jpg' },
+  { title: 'found the ENG floor plan', src: 'how/floor-plan.jpg' },
   { title: 'wiring the deck' },
   { title: 'first run down the hall', when: '11:05 am', src: 'how/first-run.mp4', poster: 'how/first-run.jpg' },
   { title: 'Posty’s first lidar map', when: '11:24 am', src: 'how/lidar-map.png' },
   { title: 'everything on one board', when: '3:32 pm', src: 'how/one-board.mp4', poster: 'how/one-board.jpg' },
   { title: 'carrying its first load', when: '3:43 pm', src: 'how/first-load.mp4', poster: 'how/first-load.jpg' },
   { title: 'delivered', when: '3:51 pm', src: 'how/delivered.mp4', poster: 'how/delivered.jpg', tall: true },
-  { title: 'demo day' },
+  { title: 'demo day: first place', src: 'how/demo-day.jpg' },
 ];
 
 /**
