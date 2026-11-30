@@ -27,24 +27,23 @@ export const ROUTE: RouteStop[] = [
 
 /** A line on the packing slip. `pin` places a numbered marker on the robot photo (percent of width/height). */
 export interface Part {
-  qty: string;
   name: string;
   does: string;
   pin?: { x: number; y: number };
 }
 
 export const PARTS: Part[] = [
-  { qty: '2', name: 'hoverboard hub motors', does: 'wheels with the motors built in', pin: { x: 86, y: 26 } },
-  { qty: '2', name: 'metal axle clamps', does: 'our CAD design, bolts each axle to the deck', pin: { x: 37, y: 23 } },
-  { qty: '1', name: 'LD19 lidar', does: 'spins a laser all the way round to see walls', pin: { x: 55, y: 28 } },
-  { qty: '1', name: 'USB webcam', does: 'what you see in the control room', pin: { x: 59, y: 15 } },
-  { qty: '1', name: 'cardboard tray', does: 'holds the delivery', pin: { x: 72, y: 66 } },
-  { qty: '∞', name: 'green tape', does: 'holds everything else', pin: { x: 76, y: 38 } },
-  { qty: '1', name: 'Raspberry Pi 4B', does: 'runs ROS 2: maps, plans, drives' },
-  { qty: '1', name: 'ESP32', does: 'keeps both wheels at the right speed' },
-  { qty: '2', name: 'ZS-X11H motor drivers', does: 'turn the ESP32’s signals into motor power' },
-  { qty: '1', name: 'hoverboard battery', does: 'powers the motors' },
-  { qty: '1', name: 'wooden deck', does: 'everything rides on it' },
+  { name: 'hoverboard hub motors', does: 'wheels with the motors built in', pin: { x: 86, y: 26 } },
+  { name: 'metal axle clamps', does: 'our CAD design, bolts each axle to the deck', pin: { x: 37, y: 23 } },
+  { name: 'LD19 lidar', does: 'spins a laser all the way round to see walls', pin: { x: 55, y: 28 } },
+  { name: 'USB webcam', does: 'what you see in the control room', pin: { x: 59, y: 15 } },
+  { name: 'cardboard tray', does: 'holds the delivery', pin: { x: 72, y: 66 } },
+  { name: 'green tape', does: 'holds everything else', pin: { x: 76, y: 38 } },
+  { name: 'Raspberry Pi 4B', does: 'runs ROS 2: maps, plans, drives' },
+  { name: 'ESP32', does: 'keeps both wheels at the right speed' },
+  { name: 'ZS-X11H motor drivers', does: 'turn the ESP32’s signals into motor power' },
+  { name: 'hoverboard battery', does: 'powers the motors' },
+  { name: 'wooden deck', does: 'everything rides on it' },
 ];
 
 /** Smaller photos under the pinned one in "what's inside". */

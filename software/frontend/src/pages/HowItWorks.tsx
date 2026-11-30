@@ -102,7 +102,6 @@ function WhatsInside() {
       <div className="how-slip">
         <div className="how-slip-head">
           <h3>Packing slip</h3>
-          <p>ship to: room B</p>
         </div>
         <ul>
           {PARTS.map((p, i) => (
@@ -112,12 +111,10 @@ function WhatsInside() {
               onMouseEnter={() => p.pin && setActive(i)}
               onMouseLeave={() => setActive(null)}
             >
-              <span className="how-slip-qty">{p.qty}</span>
+              {/* parts not in the photo leave the number column empty, so every name lines up */}
+              <span className="how-slip-num-col">{p.pin && <span className="how-slip-num">{number(i)}</span>}</span>
               <span className="how-slip-line">
-                <span className="how-slip-name">
-                  {p.pin && <span className="how-slip-num">{number(i)}</span>}
-                  {p.name}
-                </span>
+                <span className="how-slip-name">{p.name}</span>
                 <span className="how-slip-does">{p.does}</span>
               </span>
             </li>

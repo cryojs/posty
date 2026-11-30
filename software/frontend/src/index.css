@@ -813,15 +813,14 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--color-mail-blue
 .how-snap-tape { top: -.85rem; left: 50%; width: 4.5rem; height: 1.4rem; translate: -50% 0; rotate: 4deg; }
 /* the packing slip: one line per part */
 .how-slip { position: relative; padding: 1.5rem 1.6rem 1.25rem; background: #fffdf7; rotate: 1deg; box-shadow: 0 3px 0 #0000001a, 0 22px 40px #4a30164d; }
-.how-slip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: .7rem; border-bottom: 3px double #1f2a4455; }
+.how-slip-head { padding-bottom: .7rem; border-bottom: 3px double #1f2a4455; }
 .how-slip-head h3 { font-family: var(--font-paper); font-weight: 700; font-size: 1.6rem; line-height: 1.2; }
-.how-slip-head p { font-family: var(--font-hand); font-weight: 700; font-size: 1.35rem; color: var(--color-mail-blue); }
-.how-slip li { display: grid; grid-template-columns: 1.6rem 1fr; gap: .5rem; padding: .5rem .3rem; border-bottom: 1.5px dashed #1f2a4430; transition: background .15s; }
+.how-slip li { display: grid; grid-template-columns: 1.4rem 1fr; column-gap: .55rem; padding: .5rem .3rem; border-bottom: 1.5px dashed #1f2a4430; transition: background .15s; }
 .how-slip li.how-slip-on { background: color-mix(in oklab, var(--color-marker) 55%, transparent); }
-.how-slip-qty { font-family: var(--font-paper); font-weight: 700; font-size: 1.1rem; line-height: 1.45; color: var(--color-mail-red); }
 .how-slip-line { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .6rem; }
-.how-slip-name { display: inline-flex; align-items: center; gap: .4rem; font-weight: 700; font-size: 1.02rem; line-height: 1.45; }
+.how-slip-name { font-weight: 700; font-size: 1.02rem; line-height: 1.45; }
 .how-slip-num { display: inline-grid; place-items: center; flex-shrink: 0; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--color-mail-red); color: #fffdf7; font-family: var(--font-paper); font-size: .85rem; }
+.how-slip-num-col { padding-top: .12rem; }
 .how-slip-does { font-size: .93rem; line-height: 1.45; color: var(--color-ink-soft); }
 .how-slip-barcode { width: 10rem; height: 1.8rem; margin-top: 1rem; opacity: .8; }
 
