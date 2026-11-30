@@ -4,9 +4,10 @@ import { BRAND, LINKS } from '../brand';
 import { CutLetters } from '../components/CutLetters';
 import { Postmark, RobotDoodle } from '../components/doodles';
 import { DeliveryRoute } from '../components/how/DeliveryRoute';
+import { NodeIcon } from '../components/how/icons';
 import { asset, Media, PhotoSlot, Tape } from '../components/how/media';
 import { GitHubIcon } from '../components/SiteChrome';
-import { BUILD, DEMO_VIDEO, INSIDE_SNAPS, PARTS, ROUTE, TEAM } from '../data/how';
+import { AUTONOMY, BUILD, DEMO_VIDEO, INSIDE_SNAPS, PARTS, ROUTE, TEAM } from '../data/how';
 
 function SectionTitle({ text, children }: { text: string; children?: string }) {
   return (
@@ -52,6 +53,37 @@ function DemoPostcard() {
       </div>
       <Postmark top="TMU · ENG" middle="NOV 28" bottom="DELIVERED" className="how-postcard-postmark" />
     </figure>
+  );
+}
+
+/** What happens on the robot once it has a destination: the four things Nav2 and the lidar do. */
+function DrivesItself() {
+  return (
+    <div className="how-auto">
+      <header className="how-auto-head">
+        <h3>then it drives itself</h3>
+        <span className="how-auto-stamp">fully autonomous</span>
+      </header>
+      <ol className="how-auto-steps">
+        {AUTONOMY.map((s, i) => (
+          <li key={s.title} className="how-auto-step" style={{ rotate: `${[-1, 0.8, -0.6, 1.1][i % 4]}deg` }}>
+            <div className="how-auto-step-top">
+              <span className="how-auto-num">{i + 1}</span>
+              <NodeIcon name={s.icon} />
+            </div>
+            <h4>{s.title}</h4>
+            <p>{s.does}</p>
+            <p className="how-auto-tech">{s.tech}</p>
+          </li>
+        ))}
+      </ol>
+      <p className="how-auto-facts">
+        <span>360° lidar</span>
+        <span>10 sweeps a second</span>
+        <span>sees 12 m</span>
+        <span>no remote control</span>
+      </p>
+    </div>
   );
 }
 
@@ -294,6 +326,7 @@ export function HowItWorks() {
           Every delivery starts as a sentence. Here is the trip it takes before Posty moves.
         </SectionTitle>
         <DeliveryRoute stops={ROUTE} />
+        <DrivesItself />
         <aside className="how-safety">
           <svg viewBox="0 0 28 28" className="h-9 w-9 shrink-0 text-mail-red" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden>
             <path d="M14 3 25 7v7c0 6-4.6 10-11 11C7.6 24 3 20 3 14V7Z" />

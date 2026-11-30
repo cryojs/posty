@@ -20,9 +20,45 @@ export const ROUTE: RouteStop[] = [
   { name: 'VoiceOS', where: 'on your computer', does: 'Hears you and picks the right Posty tool.', icon: 'plug', says: 'deliver_to("room B")' },
   { name: 'Control room', where: 'in your browser', does: 'Shows what Posty heard, where it is going and what its lidar sees.', icon: 'screen' },
   { name: 'rosbridge', where: 'over Wi-Fi', does: 'One websocket carries every message to the robot and back.', icon: 'bridge' },
-  { name: 'Raspberry Pi', where: 'on the robot', does: 'ROS 2 finds Posty on the map with the lidar and plans a route around people.', icon: 'chip' },
+  { name: 'Raspberry Pi', where: 'on the robot', does: 'ROS 2 and Nav2 work out where Posty is from the lidar, plan the route with A*, and steer it there around people. Nobody drives.', icon: 'chip', says: 'driving itself!' },
   { name: 'ESP32', where: 'on the robot', does: 'Turns the route into wheel speeds, 25 times a second.', icon: 'gear' },
   { name: 'Two hub motors', where: 'under the deck', does: 'Roll Posty down the hall to room B.', icon: 'wheel', says: 'delivered!' },
+];
+
+/** How Posty finds its own way once it has a destination, in order. */
+export interface AutonomyStep {
+  title: string;
+  does: string;
+  /** the real software doing it, for the curious */
+  tech: string;
+  icon: IconName;
+}
+
+export const AUTONOMY: AutonomyStep[] = [
+  {
+    title: 'maps the building',
+    does: 'Drive it round once and the spinning lidar draws the floor. Each sweep is matched to the last, and when it gets back to where it started the whole map snaps into line.',
+    tech: 'slam_toolbox: scan matching and loop closure',
+    icon: 'lidar',
+  },
+  {
+    title: 'knows where it is',
+    does: 'It keeps hundreds of guesses about where it might be and checks each one against every lidar sweep. The guesses that fit the map survive.',
+    tech: 'AMCL particle filter',
+    icon: 'pin',
+  },
+  {
+    title: 'plans the route',
+    does: 'A* searches the map for the shortest way to the room that keeps a safe gap from the walls, then the corners are smoothed out.',
+    tech: 'Nav2 planner: A* on a costmap',
+    icon: 'route',
+  },
+  {
+    title: 'drives and dodges',
+    does: 'Ten times a second it steers along the route while watching a live map of the 4 m around it. It slows near people, stops short of anything in the way, and backs up or turns if it gets stuck.',
+    tech: 'Regulated Pure Pursuit and a collision monitor',
+    icon: 'wheel',
+  },
 ];
 
 /** A line on the packing slip. `pin` places a numbered marker on the robot photo (percent of width/height). */
