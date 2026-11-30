@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BRAND, LINKS } from '../brand';
 import { CutLetters } from '../components/CutLetters';
@@ -52,6 +52,61 @@ function DemoPostcard() {
       </div>
       <Postmark top="TMU · ENG" middle="NOV 28" bottom="DELIVERED" className="how-postcard-postmark" />
     </figure>
+  );
+}
+
+/** A screw holding the crate lid on, its slot turned however it was left. */
+function Screw({ className, turn }: { className: string; turn: number }) {
+  return (
+    <svg viewBox="0 0 24 24" className={`how-screw ${className}`} aria-hidden>
+      <circle cx="12" cy="12.8" r="10" fill="#4a3016" opacity=".28" />
+      <circle cx="12" cy="12" r="10" fill={`url(#${className}-metal)`} stroke="#5b5f68" strokeWidth="1.2" />
+      <g transform={`rotate(${turn} 12 12)`} stroke="#4b4f57" strokeWidth="2.2" strokeLinecap="round">
+        <path d="M6.5 12h11M12 6.5v11" />
+      </g>
+      <defs>
+        <radialGradient id={`${className}-metal`} cx=".38" cy=".32" r=".75">
+          <stop offset="0" stopColor="#f2f3f5" />
+          <stop offset=".55" stopColor="#c3c8cf" />
+          <stop offset="1" stopColor="#8d939c" />
+        </radialGradient>
+      </defs>
+    </svg>
+  );
+}
+
+/** A line of crate stencilling between two dashed rules: the lid's edge, top and bottom. */
+function CrateBand({ children, bottom = false }: { children: ReactNode; bottom?: boolean }) {
+  return (
+    <div className={`how-crate-band ${bottom ? 'how-crate-band-bottom' : ''}`} aria-hidden>
+      <span className="how-crate-rule" />
+      <span className="how-crate-mark">{children}</span>
+      <span className="how-crate-rule" />
+    </div>
+  );
+}
+
+/* the usual packaging symbols, drawn in the stencil's single line */
+const symbol = { viewBox: '0 0 24 24', className: 'how-crate-icon', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+function ThisWayUp() {
+  return (
+    <svg {...symbol}>
+      <path d="M8 19V5M4.5 8.5 8 5l3.5 3.5M16 19V5M12.5 8.5 16 5l3.5 3.5M3 21.5h18" />
+    </svg>
+  );
+}
+function Fragile() {
+  return (
+    <svg {...symbol}>
+      <path d="M7 2.5h10l-.8 6.5a4.2 4.2 0 0 1-8.4 0Z M12 13.2v6.3 M8 21.5h8 M11 3l1.4 2.6-1.6 1.8 1.2 2" />
+    </svg>
+  );
+}
+function KeepDry() {
+  return (
+    <svg {...symbol}>
+      <path d="M2.5 12a9.5 9.5 0 0 1 19 0Z M12 12v6.5a2 2 0 0 1-4 0 M5 2.5l-.8 2 M12 1.5v2 M19 2.5l.8 2" />
+    </svg>
   );
 }
 
@@ -253,10 +308,24 @@ export function HowItWorks() {
 
       {/* materials */}
       <section className="how-kraft">
+        <Screw className="how-screw-tl" turn={20} />
+        <Screw className="how-screw-tr" turn={-35} />
+        <Screw className="how-screw-bl" turn={70} />
+        <Screw className="how-screw-br" turn={5} />
+        <CrateBand>
+          <ThisWayUp />
+          this side up
+          <ThisWayUp />
+        </CrateBand>
         <div className="how-section">
           <SectionTitle text="what's inside">Mostly wood, a little computer, and a lot of tape.</SectionTitle>
           <WhatsInside />
         </div>
+        <CrateBand bottom>
+          <Fragile />
+          handle with care
+          <KeepDry />
+        </CrateBand>
       </section>
 
       {/* build */}

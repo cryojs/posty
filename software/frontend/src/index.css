@@ -790,6 +790,30 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--color-mail-blue
   box-shadow: inset 0 10px 18px -10px #4a301640, inset 0 -10px 18px -10px #4a301640;
 }
 .how-kraft .how-lede { color: #3a2e20; }
+.how-kraft { position: relative; }
+.how-kraft > .how-section { padding-block: 3.5rem; }
+/* a screw in each corner: the section is the lid of a wooden crate */
+.how-screw { position: absolute; width: 1.7rem; height: 1.7rem; }
+.how-screw-tl { top: 1rem; left: 1rem; }
+.how-screw-tr { top: 1rem; right: 1rem; }
+.how-screw-bl { bottom: 1rem; left: 1rem; }
+.how-screw-br { bottom: 1rem; right: 1rem; }
+/* stencilling along the lid's top and bottom edge, running between the screws */
+.how-crate-band { display: flex; align-items: center; gap: 1.25rem; padding: 1.1rem 3.5rem 0; color: #5d3f1d; opacity: .6; }
+.how-crate-band-bottom { padding: 0 3.5rem 1.1rem; }
+.how-crate-rule { flex: 1; border-top: 2px dashed currentColor; opacity: .7; }
+.how-crate-mark { display: inline-flex; align-items: center; gap: .7rem; font-family: var(--font-paper); font-weight: 700; font-size: 1.05rem; letter-spacing: .14em; white-space: nowrap; }
+.how-crate-icon { width: 1.5rem; height: 1.5rem; flex: none; }
+@media (max-width: 640px) {
+  .how-screw { width: 1.1rem; height: 1.1rem; }
+  .how-screw-tl, .how-screw-tr { top: .7rem; }
+  .how-screw-bl, .how-screw-br { bottom: .7rem; }
+  .how-screw-tl, .how-screw-bl { left: .7rem; }
+  .how-screw-tr, .how-screw-br { right: .7rem; }
+  .how-crate-band { gap: .6rem; padding-inline: 2.4rem; }
+  .how-crate-mark { font-size: .85rem; letter-spacing: .08em; gap: .45rem; }
+  .how-crate-icon { width: 1.2rem; height: 1.2rem; }
+}
 .how-inside { display: grid; gap: 3rem; align-items: start; }
 @media (min-width: 900px) {
   .how-inside { grid-template-columns: 1.1fr 1fr; gap: 3.5rem; }
