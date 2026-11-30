@@ -75,11 +75,8 @@ export const BUILD: Moment[] = [
   { title: 'demo day: first place', src: 'how/demo-day.jpg' },
 ];
 
-/**
- * The demo video on the hero postcard. Empty for now: drop the file in `public/how/` and set
- * e.g. { src: 'how/demo.mp4', poster: 'how/demo-poster.jpg' }. It plays with sound when clicked.
- */
-export const DEMO_VIDEO: { src?: string; poster?: string } = {};
+/** The demo video on the hero postcard (in `public/how/`). It plays with sound when clicked. */
+export const DEMO_VIDEO: { src?: string; poster?: string } = { src: 'how/demo.mp4', poster: 'how/demo-poster.jpg' };
 
 /** Everyone who built Posty, by GitHub account (contributors here and to the hardware repo), A to Z. */
 export const TEAM: string[] = ['Andre5123', 'cryojs', 'harrywei535', 'kadiralpay08', 'keon-e', 'OlivierA-Y', 'otterbox901', 'ShAkEuP134'].sort((a, b) =>
