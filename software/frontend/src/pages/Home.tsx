@@ -60,7 +60,7 @@ export function Home() {
 
       <div className={`landing-hero pointer-events-none absolute inset-x-0 z-10 flex flex-col items-center px-4 text-center ${show}`}>
         <h1 className="landing-title" aria-label={`meet ${BRAND.name.toLowerCase()}`} >
-          <span className="landing-meet" aria-hidden><CutLetters text="meet" /></span>
+          <span className="landing-meet title-kicker" aria-hidden>meet</span>
           <span className="landing-posty" aria-hidden><CutLetters text={`${BRAND.name.toLowerCase()}.`} /></span>
         </h1>
         <p className="paper-tape landing-tagline -rotate-1">{BRAND.tagline}</p>
