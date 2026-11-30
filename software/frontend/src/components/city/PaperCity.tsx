@@ -543,8 +543,8 @@ function Birds() {
 // ---------------------------------------------------------------- the Eiffel Tower
 
 /** A center-left landmark, visible within the portrait camera's skyline. */
-const EIFFEL_AT: [number, number] = [-26, -20];
-const EIFFEL_WIDE: [number, number] = [-33, -16];
+const EIFFEL_AT: [number, number] = [-25, -20.5];
+const EIFFEL_WIDE: [number, number] = [-31, -17.3];
 /** where the tower stands on this screen: further left on wide screens so it clears the title */
 function useTowerAt(): [number, number] {
   const wide = useThree(({ size }) => size.width / size.height > 1.1);
