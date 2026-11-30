@@ -57,12 +57,18 @@ export function DeliveryRoute({ stops }: { stops: RouteStop[] }) {
       if (!pts.length) return;
       const wide = box.width >= 768;
       const amp = wide ? 90 : 18;
-      const all = [{ x: pts[0].x, y: 0 }, ...pts, { x: pts[pts.length - 1].x, y: box.height }];
+      // the road starts a little before the first stop and ends a little after the last, inside
+      // the box, so both rounded ends show instead of being cut off at its edges
+      const lead = wide ? 70 : 40;
+      const last = pts[pts.length - 1];
+      const all = [{ x: pts[0].x, y: Math.max(16, pts[0].y - lead) }, ...pts, { x: last.x, y: Math.min(box.height - 16, last.y + lead) }];
       let d = `M${all[0].x} ${all[0].y}`;
       for (let i = 1; i < all.length; i++) {
         const a = all[i - 1];
         const b = all[i];
-        const s = i % 2 ? 1 : -1;
+        // the short lead-in and lead-out bend gently; the legs between stops swing wide
+        const end = i === 1 || i === all.length - 1;
+        const s = (i % 2 ? 1 : -1) * (end ? 0.35 : 1);
         const dy = b.y - a.y;
         d += ` C${a.x + s * amp} ${a.y + dy * 0.45} ${b.x + s * amp} ${b.y - dy * 0.45} ${b.x} ${b.y}`;
       }
@@ -123,7 +129,7 @@ export function DeliveryRoute({ stops }: { stops: RouteStop[] }) {
   return (
     <div ref={wrap} className="how-route relative">
       {geo && (
-        <svg className="pointer-events-none absolute inset-0" width={geo.w} height={geo.h} aria-hidden>
+        <svg className="pointer-events-none absolute inset-0 overflow-visible" width={geo.w} height={geo.h} aria-hidden>
           <path d={geo.d} className="how-road" />
           <path d={geo.d} className="how-road-dashes" />
           <path ref={trail} d={geo.d} className="how-road-trail" />
