@@ -47,6 +47,12 @@ export const PARTS: Part[] = [
   { qty: '1', name: 'wooden deck', does: 'everything rides on it' },
 ];
 
+/** Smaller photos under the pinned one in "what's inside". */
+export const INSIDE_SNAPS: Array<{ src: string; caption: string; alt: string }> = [
+  { src: 'how/one-board.jpg', caption: 'the wiring, under the tape', alt: 'Posty from above: the Raspberry Pi, ESP32 and motor drivers taped to the deck' },
+  { src: 'how/first-load.jpg', caption: 'ready to roll', alt: 'Posty in a hallway carrying a tray of cans' },
+];
+
 /** The build, oldest first. Without `src` an entry shows as an empty photo slot. */
 export interface Moment {
   title: string;

@@ -6,7 +6,7 @@ import { Postmark, RobotDoodle } from '../components/doodles';
 import { DeliveryRoute } from '../components/how/DeliveryRoute';
 import { asset, Media, PhotoSlot, Tape } from '../components/how/media';
 import { GitHubIcon } from '../components/SiteChrome';
-import { BUILD, DEMO_VIDEO, PARTS, ROUTE } from '../data/how';
+import { BUILD, DEMO_VIDEO, INSIDE_SNAPS, PARTS, ROUTE } from '../data/how';
 
 function SectionTitle({ text, children }: { text: string; children?: string }) {
   return (
@@ -55,35 +55,49 @@ function DemoPostcard() {
   );
 }
 
-/** The real robot with numbered pins, next to its packing slip. Hovering either one lights up the other. */
+/**
+ * The real robot with numbered pins and two closer photos, next to its packing slip.
+ * Hovering a pin or a line lights up the other.
+ */
 function WhatsInside() {
   const [active, setActive] = useState<number | null>(null);
   const pinned = PARTS.map((p, i) => ({ ...p, i })).filter((p) => p.pin);
   const number = (i: number) => pinned.findIndex((p) => p.i === i) + 1;
   return (
     <div className="how-inside">
-      <figure className="how-photo">
-        <Tape className="how-photo-tape-l" />
-        <Tape className="how-photo-tape-r" />
-        <div className="relative">
-          <img src={asset('how/robot.jpg')} alt="Posty from above: a wooden deck, two wheels, wiring under green tape, and a cardboard tray of cans" className="block w-full" />
-          {pinned.map((p) => (
-            <button
-              key={p.name}
-              type="button"
-              className={`how-pin ${active === p.i ? 'how-pin-on' : ''}`}
-              style={{ left: `${p.pin!.x}%`, top: `${p.pin!.y}%` }}
-              onMouseEnter={() => setActive(p.i)}
-              onMouseLeave={() => setActive(null)}
-              onFocus={() => setActive(p.i)}
-              onBlur={() => setActive(null)}
-              aria-label={p.name}
-            >
-              {number(p.i)}
-            </button>
+      <div className="how-photos">
+        <figure className="how-photo">
+          <Tape className="how-photo-tape-l" />
+          <Tape className="how-photo-tape-r" />
+          <div className="relative">
+            <img src={asset('how/robot.jpg')} alt="Posty from above: a wooden deck, two wheels, wiring under green tape, and a cardboard tray of cans" className="block w-full" />
+            {pinned.map((p) => (
+              <button
+                key={p.name}
+                type="button"
+                className={`how-pin ${active === p.i ? 'how-pin-on' : ''}`}
+                style={{ left: `${p.pin!.x}%`, top: `${p.pin!.y}%` }}
+                onMouseEnter={() => setActive(p.i)}
+                onMouseLeave={() => setActive(null)}
+                onFocus={() => setActive(p.i)}
+                onBlur={() => setActive(null)}
+                aria-label={p.name}
+              >
+                {number(p.i)}
+              </button>
+            ))}
+          </div>
+        </figure>
+        <div className="how-snaps">
+          {INSIDE_SNAPS.map((s, i) => (
+            <figure key={s.src} className="how-snap" style={{ rotate: i % 2 ? '1.8deg' : '-1.2deg' }}>
+              <Tape className="how-snap-tape" />
+              <img src={asset(s.src)} alt={s.alt} loading="lazy" />
+              <figcaption>{s.caption}</figcaption>
+            </figure>
           ))}
         </div>
-      </figure>
+      </div>
 
       <div className="how-slip">
         <div className="how-slip-head">
@@ -99,7 +113,7 @@ function WhatsInside() {
               onMouseLeave={() => setActive(null)}
             >
               <span className="how-slip-qty">{p.qty}</span>
-              <span>
+              <span className="how-slip-line">
                 <span className="how-slip-name">
                   {p.pin && <span className="how-slip-num">{number(i)}</span>}
                   {p.name}
