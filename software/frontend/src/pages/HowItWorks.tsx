@@ -6,7 +6,7 @@ import { Postmark, RobotDoodle } from '../components/doodles';
 import { DeliveryRoute } from '../components/how/DeliveryRoute';
 import { asset, Media, PhotoSlot, Tape } from '../components/how/media';
 import { GitHubIcon } from '../components/SiteChrome';
-import { BUILD, DEMO_VIDEO, INSIDE_SNAPS, PARTS, ROUTE } from '../data/how';
+import { BUILD, DEMO_VIDEO, INSIDE_SNAPS, PARTS, ROUTE, TEAM } from '../data/how';
 
 function SectionTitle({ text, children }: { text: string; children?: string }) {
   return (
@@ -269,11 +269,20 @@ export function HowItWorks() {
 
       {/* closing */}
       <section className="how-section how-end">
-        <figure className="how-team">
+        <section className="how-team" aria-labelledby="how-team-title">
           <Tape className="how-polaroid-tape" />
-          <PhotoSlot className="aspect-[3/2] w-full" label="team photo coming soon" />
-          <figcaption className="how-polaroid-title">the team</figcaption>
-        </figure>
+          <h3 id="how-team-title" className="how-polaroid-title">built by</h3>
+          <ul className="how-team-list">
+            {TEAM.map((login) => (
+              <li key={login}>
+                <a href={`https://github.com/${login}`} target="_blank" rel="noreferrer">
+                  <GitHubIcon className="h-4 w-4 shrink-0" />
+                  {login}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
         <div className="how-end-copy">
           <h2 className="how-h2" aria-label="your turn">
             <CutLetters text="your turn." />

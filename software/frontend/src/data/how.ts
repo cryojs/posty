@@ -66,9 +66,8 @@ export interface Moment {
 }
 
 export const BUILD: Moment[] = [
-  { title: 'the start', src: 'how/the-start.jpg' },
+  { title: 'it starts at a hackathon', src: 'how/the-start.jpg' },
   { title: 'found the ENG floor plan', src: 'how/floor-plan.jpg' },
-  { title: 'wiring the deck' },
   { title: 'first run down the hall', when: '11:05 am', src: 'how/first-run.mp4', poster: 'how/first-run.jpg' },
   { title: 'Posty’s first lidar map', when: '11:24 am', src: 'how/lidar-map.png' },
   { title: 'everything on one board', when: '3:32 pm', src: 'how/one-board.mp4', poster: 'how/one-board.jpg' },
@@ -82,3 +81,6 @@ export const BUILD: Moment[] = [
  * e.g. { src: 'how/demo.mp4', poster: 'how/demo-poster.jpg' }. It plays with sound when clicked.
  */
 export const DEMO_VIDEO: { src?: string; poster?: string } = {};
+
+/** Everyone who built Posty, by GitHub account (contributors here and to the hardware repo). */
+export const TEAM: string[] = ['cryojs', 'kadiralpay08', 'Andre5123', 'ShAkEuP134', 'otterbox901', 'harrywei535', 'keon-e', 'OlivierA-Y'];
