@@ -828,7 +828,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--color-mail-blue
 /* the build: photos on a string */
 .how-line {
   --fade-l: 0rem; --fade-r: 0rem;
-  overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 1.5rem; scrollbar-width: none; cursor: grab;
+  overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 3.5rem; scrollbar-width: none; cursor: grab;
   /* the string carries on past the edges: fade out whichever end has more photos */
   mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
 }

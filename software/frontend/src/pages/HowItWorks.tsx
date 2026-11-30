@@ -197,7 +197,8 @@ function BuildLine() {
           ))}
         </ol>
       </div>
-      <div className="mt-6 flex justify-center gap-5">
+      {/* the strip's bottom padding leaves room for the photos' shadows */}
+      <div className="-mt-2 flex justify-center gap-5">
         <button type="button" className="sticker how-nudge relative" onClick={() => nudge(-1)} disabled={ends.start} aria-label="Earlier photos">
           ←
         </button>
