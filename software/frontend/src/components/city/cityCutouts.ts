@@ -211,3 +211,95 @@ export function birdCutout(): Cutout {
     g.beginPath(); g.arc(172,80,3,0,Math.PI*2);g.fillStyle=INK;g.fill();
   }, 5);
 }
+
+/** A green Paris park bench. */
+export function benchCutout(): Cutout {
+  const green = '#3f6b55';
+  return makeCutout(200, 112, g => {
+    box(g, 22, 60, 10, 50, INK, 2);
+    box(g, 168, 60, 10, 50, INK, 2);
+    line(g, 32, 34, 32, 58, INK, 3);
+    line(g, 168, 34, 168, 58, INK, 3);
+    box(g, 8, 4, 184, 13, green, 2.5);
+    box(g, 8, 22, 184, 13, green, 2.5);
+    box(g, 2, 54, 196, 14, green, 2.5);
+  }, 5);
+}
+
+/** A stone fountain: a round basin, a bowl on a pedestal and three jets. */
+export function fountainCutout(): Cutout {
+  const stone = '#eadfc9';
+  const water = '#8fc3e0';
+  return makeCutout(260, 232, g => {
+    g.lineCap = 'round';
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(130, 84);
+      g.quadraticCurveTo(130 + s * 66, 10, 130 + s * 98, 168);
+      g.strokeStyle = water;
+      g.lineWidth = 7;
+      g.stroke();
+    }
+    line(g, 130, 90, 130, 14, water, 9);
+    box(g, 117, 96, 26, 76, stone);
+    path(g, [[82, 84], [178, 84], [162, 102], [98, 102]], stone);
+    path(g, [[8, 168], [252, 168], [244, 228], [16, 228]], stone);
+    path(g, [[16, 168], [244, 168], [236, 184], [24, 184]], water, 2);
+  }, 7);
+}
+
+/** The carousel that turns at the foot of the Eiffel Tower: striped roof, gold poles, three horses. */
+export function carouselCutout(): Cutout {
+  const red = '#c95843';
+  const cream = '#fff3dc';
+  const gold = '#e2b65a';
+  return makeCutout(300, 312, g => {
+    // the platform and the drum it turns on
+    box(g, 6, 262, 288, 18, '#e7cba4');
+    box(g, 16, 280, 268, 28, red);
+    for (let x = 40; x < 270; x += 46) {
+      g.beginPath();
+      g.arc(x, 294, 6, 0, Math.PI * 2);
+      g.fillStyle = gold;
+      g.fill();
+    }
+    // centre column and outer posts
+    box(g, 132, 96, 36, 166, '#f6e3ad');
+    for (const x of [22, 278]) box(g, x - 5, 96, 10, 166, gold, 2);
+    // horses on their poles, at different heights
+    const horse = (x: number, y: number, f: number, coat: string) => {
+      line(g, x, 96, x, 262, gold, 4);
+      g.beginPath();
+      g.ellipse(x, y, 30, 14, 0, 0, Math.PI * 2);
+      g.fillStyle = coat;
+      g.fill();
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
+      g.stroke();
+      path(g, [[x + 20 * f, y - 8], [x + 36 * f, y - 36], [x + 54 * f, y - 28], [x + 38 * f, y - 20], [x + 30 * f, y + 2]], coat);
+      line(g, x - 18 * f, y + 10, x - 30 * f, y + 32, INK, 4);
+      line(g, x + 16 * f, y + 10, x + 24 * f, y + 34, INK, 4);
+      line(g, x - 28 * f, y - 4, x - 40 * f, y + 18, INK, 5);
+      path(g, [[x - 10, y - 13], [x + 10, y - 13], [x + 8, y + 6], [x - 8, y + 6]], red, 2);
+    };
+    horse(74, 200, 1, cream);
+    horse(150, 176, -1, '#c9b38f');
+    horse(226, 214, 1, cream);
+    // striped roof, scalloped valance, flag
+    path(g, [[150, 14], [296, 86], [4, 86]], cream);
+    for (let i = 0; i < 8; i += 2) path(g, [[150, 14], [4 + i * 36.5, 86], [4 + (i + 1) * 36.5, 86]], red, 2);
+    for (let i = 0; i < 8; i++) {
+      g.beginPath();
+      g.moveTo(4 + i * 36.5, 86);
+      g.arc(4 + i * 36.5 + 18.25, 86, 18.25, Math.PI, 0, true);
+      g.closePath();
+      g.fillStyle = i % 2 ? red : cream;
+      g.fill();
+      g.strokeStyle = INK;
+      g.lineWidth = 2.5;
+      g.stroke();
+    }
+    line(g, 150, 14, 150, -4, INK, 3);
+    path(g, [[150, -4], [176, 2], [150, 9]], '#527d9b', 2);
+  }, 7);
+}

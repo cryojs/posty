@@ -198,3 +198,17 @@ export function glowTexture(): THREE.CanvasTexture {
   g.fillRect(0, 0, 128, 128);
   return tex(c);
 }
+
+/** A red-and-cream gingham picnic blanket. */
+export function ginghamTexture(): THREE.CanvasTexture {
+  const [c, g] = canvas(128, 128);
+  g.fillStyle = '#fff3dc';
+  g.fillRect(0, 0, 128, 128);
+  g.fillStyle = 'rgba(214,69,52,.55)';
+  for (let i = 0; i < 8; i += 2) {
+    g.fillRect(i * 16, 0, 16, 128);
+    g.fillRect(0, i * 16, 128, 16);
+  }
+  grain(g, 128, 128, rng(9), 0.05);
+  return tex(c);
+}

@@ -5,9 +5,9 @@ import * as THREE from 'three';
 import { RobotModel } from '../map/RobotModel';
 import { useParallax, usePrefersReducedMotion } from '../globe/Space';
 import { LEAVE_TIME } from '../home/HomeScene';
-import { PAPER, WARM, glowTexture, paperTexture, roadTexture } from './cityTextures';
-import { buildingCutout, vehicleCutout, eiffelCutout, stallCutout, personCutout, birdCutout } from './cityCutouts';
-import { type Cutout, tree as treeCutout } from '../home/cutouts';
+import { PAPER, WARM, ginghamTexture, glowTexture, paperTexture, roadTexture } from './cityTextures';
+import { buildingCutout, vehicleCutout, eiffelCutout, stallCutout, personCutout, birdCutout, benchCutout, fountainCutout, carouselCutout } from './cityCutouts';
+import { type Cutout, pigeon as pigeonCutout, postBox as postBoxCutout, tree as treeCutout } from '../home/cutouts';
 import {
   ROAD_END,
   ROAD_HALF,
@@ -389,10 +389,10 @@ function Tree({ x, z, s = 1 }: { x: number; z: number; s?: number }) {
   return <PaperStandee c={c} width={2.3 * s} position={[x, .18, z]} />;
 }
 
-function Stall({ x, z, seed }: { x: number; z: number; seed: number }) {
+function Stall({ x, z, seed, y = .18 }: { x: number; z: number; seed: number; y?: number }) {
   const c = useMemo(() => stallCutout(seed), [seed]);
   useEffect(() => () => c.tex.dispose(), [c]);
-  return <PaperStandee c={c} width={2.5} position={[x, .18, z]} />;
+  return <PaperStandee c={c} width={2.5} position={[x, y, z]} />;
 }
 
 // ---------------------------------------------------------------- vehicles
@@ -432,7 +432,7 @@ function Car({ v, tone }: { v: Vehicle; tone: string }) {
 // ---------------------------------------------------------------- people
 
 /** Illustrated pedestrians keep the same walking and crossing simulation. */
-function Person({ get, tone }: { get: () => Walker | null; tone: string }) {
+function Person({ get, tone, y = .18 }: { get: () => Walker | null; tone: string; y?: number }) {
   const g = useRef<THREE.Group>(null);
   const card = useRef<THREE.Mesh>(null);
   const c = useMemo(() => personCutout(tone), [tone]);
@@ -443,7 +443,7 @@ function Person({ get, tone }: { get: () => Walker | null; tone: string }) {
     if (!o) return;
     o.visible = !!w && !w.done;
     if (!w) return;
-    o.position.set(w.x, .18 + (w.waiting ? 0 : Math.abs(Math.sin(w.stride * 4.2)) * .06), w.z);
+    o.position.set(w.x, y + (w.waiting ? 0 : Math.abs(Math.sin(w.stride * 4.2)) * .06), w.z);
     o.rotation.y = Math.atan2(camera.position.x-w.x, camera.position.z-w.z);
     if (card.current) {
       card.current.rotation.z = w.waiting ? 0 : Math.sin(w.stride * 4.2) * .035;
@@ -459,10 +459,10 @@ function Person({ get, tone }: { get: () => Walker | null; tone: string }) {
   </group>;
 }
 
-function Bystander({ x, z, rot, seed }: { x: number; z: number; rot: number; seed: number }) {
+function Bystander({ x, z, rot, seed, y }: { x: number; z: number; rot: number; seed: number; y?: number }) {
   // a still walker: standing, chatting or shopping
   const w = useMemo<Walker>(() => ({ ...makeWalker([{ to: [x, z], cross: false }], 0), heading: rot, waiting: true }), [x, z, rot]);
-  return <Person get={() => w} tone={['#6e8eae', '#c79561', '#72917b'][seed % 3]} />;
+  return <Person get={() => w} tone={['#6e8eae', '#c79561', '#72917b'][seed % 3]} y={y} />;
 }
 
 function Postys() {
@@ -544,11 +544,176 @@ function Birds() {
 
 /** A center-left landmark, visible within the portrait camera's skyline. */
 const EIFFEL_AT: [number, number] = [-26, -20];
-function EiffelTower({ x, z }: { x: number; z: number }) {
+const EIFFEL_WIDE: [number, number] = [-33, -16];
+/** where the tower stands on this screen: further left on wide screens so it clears the title */
+function useTowerAt(): [number, number] {
   const wide = useThree(({ size }) => size.width / size.height > 1.1);
+  return wide ? EIFFEL_WIDE : EIFFEL_AT;
+}
+function EiffelTower() {
+  const [x, z] = useTowerAt();
   const c = useMemo(() => eiffelCutout(), []);
   useEffect(() => () => c.tex.dispose(), [c]);
-  return <PaperStandee c={c} width={10} position={[wide ? x - 7 : x, .18, wide ? z + 4 : z]} />;
+  return <PaperStandee c={c} width={10} position={[x, .18, z]} />;
+}
+
+// ---------------------------------------------------------------- the park round the tower
+
+/** The open square the city plan leaves round the tower (cityPlan, Surroundings). */
+const PARK = { x0: -40, x1: -8.5, z0: -40, z1: -7.5 };
+const LAWN = '#a9cf8e';
+const LAWN_EDGE = '#82ab6c';
+const STONE = '#e6dfd2';
+const STONE_EDGE = '#c7bdaa';
+/** the lawn's top, where the stone platforms sit */
+const LAWN_TOP = 0.18 + 0.07;
+const PLATFORM_TOP = LAWN_TOP + 0.07;
+
+/** A flat piece of card lying on the ground: a rounded rectangle, or a circle when `round`. */
+function groundShape(w: number, d: number, r: number, round: boolean) {
+  const s = new THREE.Shape();
+  if (round) {
+    s.absarc(0, 0, w / 2, 0, Math.PI * 2, false);
+    return s;
+  }
+  const x = -w / 2;
+  const y = -d / 2;
+  r = Math.min(r, w / 2, d / 2);
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y);
+  s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + d - r);
+  s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
+  s.lineTo(x + r, y + d);
+  s.quadraticCurveTo(x, y + d, x, y + d - r);
+  s.lineTo(x, y + r);
+  s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+
+/** A lawn or a stone platform: card with a darker cut edge, a few centimetres thick. */
+function Patch({ x, z, y = 0.18, w, d = w, r = 0, round = false, fill, edge, map }: {
+  x: number; z: number; y?: number; w: number; d?: number; r?: number; round?: boolean; fill: string; edge: string; map?: THREE.Texture;
+}) {
+  const geos = useMemo(
+    () => [
+      new THREE.ExtrudeGeometry(groundShape(w + 0.36, d + 0.36, r + 0.18, round), { depth: 0.04, bevelEnabled: false, curveSegments: 32 }),
+      new THREE.ExtrudeGeometry(groundShape(w, d, r, round), { depth: 0.07, bevelEnabled: false, curveSegments: 32 }),
+    ],
+    [w, d, r, round],
+  );
+  useEffect(() => () => geos.forEach((g) => g.dispose()), [geos]);
+  return (
+    <group position={[x, y, z]} rotation-x={-Math.PI / 2}>
+      <mesh geometry={geos[0]} receiveShadow>
+        <meshStandardMaterial color={edge} roughness={1} />
+      </mesh>
+      <mesh geometry={geos[1]} receiveShadow>
+        <meshStandardMaterial color={fill} map={map} roughness={1} />
+      </mesh>
+    </group>
+  );
+}
+
+const FOUNTAIN_AT: [number, number] = [-14, -13];
+const CAROUSEL_AT: [number, number] = [-14.5, -30];
+/** a quiet round of benches at the back corner */
+const BENCHES_AT: [number, number] = [-34, -34];
+const PICNICS: Array<{ at: [number, number]; rot: number }> = [
+  { at: [-21, -12], rot: 0.4 },
+  { at: [-34, -9.5], rot: 1.2 },
+  { at: [-23, -35], rot: 2.1 },
+  { at: [-38, -26], rot: 0.8 },
+  { at: [-11, -21.5], rot: 2.6 },
+];
+const PARK_TREES: Array<[number, number]> = [
+  // an avenue of trees along the far edges, behind the tower
+  ...Array.from({ length: 9 }, (_, i): [number, number] => [-41.6, -38 + i * 3.9]),
+  ...Array.from({ length: 8 }, (_, i): [number, number] => [-36 + i * 3.9, -41.6]),
+];
+
+/**
+ * The square round the tower: one big lawn, with round stone platforms on it for the tower,
+ * a fountain, the carousel and a ring of benches, plus picnics and pigeons. All low, so
+ * nothing hides the tower.
+ */
+function Park() {
+  const tower = useTowerAt();
+  const lawn = useMemo(() => {
+    const t = paperTexture(LAWN, 31);
+    t.repeat.set(0.14, 0.14);
+    return t;
+  }, []);
+  const gingham = useMemo(() => {
+    const t = ginghamTexture();
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(2, 2);
+    return t;
+  }, []);
+  const art = useMemo(() => ({ bench: benchCutout(), fountain: fountainCutout(), carousel: carouselCutout(), pigeon: pigeonCutout(false), post: postBoxCutout() }), []);
+  useEffect(
+    () => () => {
+      lawn.dispose();
+      gingham.dispose();
+      Object.values(art).forEach((c) => c.tex.dispose());
+    },
+    [lawn, gingham, art],
+  );
+  // picnics keep off the tower's platform (it moves with the screen shape)
+  const picnics = PICNICS.filter((p) => Math.hypot(p.at[0] - tower[0], p.at[1] - tower[1]) > 8);
+  const platform = (at: [number, number], size: number) => (
+    <Patch x={at[0]} z={at[1]} y={LAWN_TOP} w={size} round fill={STONE} edge={STONE_EDGE} />
+  );
+
+  return (
+    <group>
+      <Patch x={(PARK.x0 + PARK.x1) / 2} z={(PARK.z0 + PARK.z1) / 2} w={PARK.x1 - PARK.x0} d={PARK.z1 - PARK.z0} r={2.4} fill={LAWN} edge={LAWN_EDGE} map={lawn} />
+
+      {platform(tower, 12)}
+      {/* tourists and pigeons at the tower's feet */}
+      <Bystander x={tower[0] + 3.6} z={tower[1] + 3.6} rot={Math.PI} seed={2} y={PLATFORM_TOP} />
+      <Bystander x={tower[0] + 4.3} z={tower[1] + 3.2} rot={Math.PI * 0.8} seed={0} y={PLATFORM_TOP} />
+      {[
+        [2.2, 3.4],
+        [2.8, 3.9],
+        [1.4, 3.8],
+        [-2.6, 3.5],
+      ].map(([dx, dz], i) => (
+        <PaperStandee key={i} c={art.pigeon} width={0.55} position={[tower[0] + dx, PLATFORM_TOP, tower[1] + dz]} shadow={false} />
+      ))}
+
+      {platform(FOUNTAIN_AT, 6.4)}
+      <PaperStandee c={art.fountain} width={3.4} position={[FOUNTAIN_AT[0], PLATFORM_TOP, FOUNTAIN_AT[1]]} />
+      <PaperStandee c={art.bench} width={1.7} position={[FOUNTAIN_AT[0] - 2.3, PLATFORM_TOP, FOUNTAIN_AT[1] + 1.6]} />
+      <PaperStandee c={art.bench} width={1.7} position={[FOUNTAIN_AT[0] + 2.4, PLATFORM_TOP, FOUNTAIN_AT[1] - 1.4]} />
+
+      {platform(CAROUSEL_AT, 7)}
+      <PaperStandee c={art.carousel} width={4.6} position={[CAROUSEL_AT[0], PLATFORM_TOP, CAROUSEL_AT[1]]} />
+      <Stall x={CAROUSEL_AT[0] + 2.6} z={CAROUSEL_AT[1] + 2.2} seed={5} y={PLATFORM_TOP} />
+      <Bystander x={CAROUSEL_AT[0] - 2.8} z={CAROUSEL_AT[1] + 1.6} rot={0.5} seed={1} y={PLATFORM_TOP} />
+
+      {platform(BENCHES_AT, 5)}
+      {[0, 1, 2].map((k) => {
+        const a = 0.6 + k * 2.1;
+        return <PaperStandee key={k} c={art.bench} width={1.6} position={[BENCHES_AT[0] + Math.cos(a) * 1.7, PLATFORM_TOP, BENCHES_AT[1] + Math.sin(a) * 1.7]} />;
+      })}
+
+      {picnics.map((p, i) => (
+        <group key={i}>
+          <mesh rotation={[-Math.PI / 2, 0, p.rot]} position={[p.at[0], LAWN_TOP + 0.01, p.at[1]]} receiveShadow>
+            <planeGeometry args={[1.7, 1.3]} />
+            <meshStandardMaterial map={gingham} roughness={1} />
+          </mesh>
+          <Bystander x={p.at[0] + 1} z={p.at[1] + 0.3} rot={Math.PI / 2 + i} seed={i} y={LAWN_TOP} />
+          {i % 2 === 0 && <Bystander x={p.at[0] - 1.1} z={p.at[1] - 0.2} rot={-Math.PI / 2 + i} seed={i + 1} y={LAWN_TOP} />}
+        </group>
+      ))}
+      <PaperStandee c={art.post} width={0.7} position={[PARK.x1 + 0.3, 0.18, PARK.z1 - 9]} />
+      {PARK_TREES.map(([x, z], i) => (
+        <Tree key={i} x={x} z={z} s={1 + (i % 3) * 0.1} />
+      ))}
+    </group>
+  );
 }
 
 // ---------------------------------------------------------------- beyond the model
@@ -827,7 +992,8 @@ function City({ still, leaving }: { still: boolean; leaving: boolean }) {
       {plan.map((s) => (
         <Building key={s.seed} s={s} />
       ))}
-      <EiffelTower x={EIFFEL_AT[0]} z={EIFFEL_AT[1]} />
+      <EiffelTower />
+      <Park />
       <Surroundings />
       <SkyDome />
       <PaperSky />
