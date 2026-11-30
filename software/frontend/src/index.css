@@ -662,6 +662,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--color-mail-blue
   .landing-wordmark { font-size: 1.7rem; }
   .landing-logo svg { width: 2rem; height: 2rem; }
   .landing-login { padding: .4rem 1rem; font-size: 1rem; }
+  .landing-github { padding-inline: .9rem; }
   .landing-hero { top: 14%; }
   .landing-tagline { padding: .45rem .8rem; margin-top: 1rem; }
   .landing-order { margin-top: 1.5rem; font-size: 1.7rem; min-width: 10rem; }
@@ -680,3 +681,150 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--color-mail-blue
 @media (prefers-reduced-motion: reduce) {
   .locate-status, .locate-spark, .locate-spinner { animation: none; }
 }
+
+/* ---------- how posty works (/how) ----------
+   The landing's sky and paper, carried down one long page. The robot's own green
+   painter's tape holds the photos on. One moving thing: Posty driving the route. */
+.how-page { --sky: #d6eaf2; --tape: #44d36b; background: linear-gradient(180deg, #add7ef 0, var(--sky) 34rem); overflow-x: clip; }
+.how-top { display: flex; align-items: center; justify-content: space-between; max-width: 76rem; margin: 0 auto; padding: 1.6rem 1.5rem; }
+.how-top-cta { padding: .55rem 1.35rem; font-size: 1.1rem; min-height: 44px; display: inline-flex; align-items: center; }
+
+.how-hero { text-align: center; padding: 1.5rem 1.25rem 5rem; }
+.how-h1 { display: flex; flex-direction: column; align-items: center; font-size: clamp(3.4rem, 9vw, 7.25rem); line-height: 1.05; }
+.how-h1-small { display: block; font-size: .4em; line-height: 1; margin-bottom: -.55em; }
+.how-h1 .paper-title span:not(.cut-word, .cut-gap), .how-h2 .paper-title span:not(.cut-word, .cut-gap) { -webkit-text-stroke-width: .13em; }
+.how-tagline { display: inline-block; margin-top: 1.4rem; padding: .45rem 1.25rem; font-size: clamp(1.15rem, 1.9vw, 1.45rem); font-weight: 500; }
+
+.how-postcard { position: relative; max-width: 60rem; margin: 4rem auto 0; padding: 14px; background: #fffdf7; border-radius: 6px; rotate: -1deg; box-shadow: 0 3px 0 #1f2a442e, 0 26px 50px #1f2a4440; }
+.how-postcard-window { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 3px; background: #eee8db; }
+.how-play { position: relative; display: block; width: 100%; height: 100%; cursor: pointer; }
+.how-play img { transition: transform .6s ease; }
+.how-play:hover img { transform: scale(1.03); }
+.how-play-label { position: absolute; left: 50%; bottom: 9%; translate: -50% 0; rotate: -2deg; display: inline-flex; align-items: center; gap: .6rem; padding: .7rem 1.5rem; font-size: clamp(1.1rem, 2vw, 1.45rem); white-space: nowrap; transition: translate .15s; }
+.how-play:hover .how-play-label, .how-play:focus-visible .how-play-label { translate: -50% -4px; --peel: 29px; }
+.how-postcard-stamp { position: absolute; top: -1.75rem; right: -1.25rem; width: 6.5rem; height: 7.75rem; rotate: 7deg; filter: drop-shadow(1px 3px 2px #1f2a4455); }
+.how-postcard-postmark { position: absolute; top: -1.1rem; right: 3.6rem; width: 12rem; color: #1f2a4480; rotate: -9deg; pointer-events: none; }
+
+.how-section { max-width: 72rem; margin: 0 auto; padding: 6rem 1.25rem; }
+.how-section-wide { max-width: none; padding-inline: 0; }
+.how-section-head { max-width: 44rem; margin: 0 auto 3.75rem; padding-inline: 1.25rem; text-align: center; }
+.how-h2 { font-size: clamp(2.6rem, 6vw, 4.5rem); line-height: 1.1; }
+.how-lede { max-width: 34rem; margin: 1rem auto 0; font-size: 1.25rem; line-height: 1.55; color: var(--color-ink-soft); }
+
+/* the route */
+.how-route > ol { display: grid; gap: 3.5rem; }
+.how-stop { display: grid; grid-template-columns: 4.5rem 1fr; column-gap: 1.25rem; align-items: center; }
+.how-node {
+  position: relative; z-index: 2; grid-column: 1; grid-row: 1; justify-self: center;
+  display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 50%;
+  background: #fffdf7; color: var(--color-ink-faint); border: 2.5px dashed #1f2a4455;
+  box-shadow: 0 0 0 6px var(--sky);
+  transition: color .3s, border-color .3s, rotate .3s, scale .3s;
+}
+.how-node-stamped { color: var(--color-mail-red); border: 2.5px solid var(--color-mail-red); rotate: -10deg; scale: 1.06; }
+.how-stop-card {
+  position: relative; z-index: 1; grid-column: 2; grid-row: 1; max-width: 30rem;
+  padding: 1.25rem 1.5rem 1.35rem; background: #fffdf7; border-radius: 16px 20px 15px 19px;
+  box-shadow: 0 2px 0 #1f2a441f, 0 12px 24px #1f2a4424;
+}
+.how-stop-name { font-family: var(--font-paper); font-weight: 700; font-size: 1.6rem; line-height: 1.2; }
+.how-stop-where { font-family: var(--font-hand); font-weight: 700; font-size: 1.45rem; line-height: 1.2; color: var(--color-mail-blue); }
+.how-stop-does { margin-top: .35rem; font-size: 1.1rem; line-height: 1.5; }
+.how-stop-says { margin-top: .6rem; font-family: var(--font-hand); font-weight: 700; font-size: 1.75rem; line-height: 1.2; color: var(--color-mail-red); }
+.how-stop-code { display: inline-block; margin-top: .75rem; padding: .3rem .65rem; border-radius: 6px; background: #e8f1f6; font-family: var(--font-mono); font-size: 1.05rem; color: var(--color-mail-blue); white-space: nowrap; }
+.how-road { fill: none; stroke: #fffdf7; stroke-opacity: .75; stroke-width: 24; stroke-linecap: round; }
+.how-road-dashes { fill: none; stroke: #1f2a4440; stroke-width: 3; stroke-dasharray: 1 11; stroke-linecap: round; }
+.how-road-trail { fill: none; stroke: var(--color-mail-red); stroke-width: 4; stroke-linecap: round; }
+.how-route-posty { position: absolute; left: 0; top: 0; z-index: 3; width: 4.4rem; pointer-events: none; will-change: transform; filter: drop-shadow(0 5px 4px #1f2a444d); }
+.how-route-bot { display: block; width: 100%; }
+@media (min-width: 768px) {
+  .how-route > ol { gap: 1.5rem; }
+  .how-stop { grid-template-columns: 1fr 9rem 1fr; column-gap: 1.5rem; }
+  .how-node { grid-column: 2; }
+  .how-stop-card { grid-column: 1; justify-self: end; }
+  .how-stop-right .how-stop-card { grid-column: 3; justify-self: start; }
+}
+.how-safety {
+  display: flex; align-items: center; gap: 1rem; max-width: 40rem; margin: 4.5rem auto 0; padding: 1.25rem 1.5rem;
+  background: #fffdf7; border: 2.5px dashed var(--color-mail-red); border-radius: 14px 18px 13px 17px; rotate: -.6deg;
+  font-size: 1.1rem; line-height: 1.5;
+}
+
+/* materials, on the side of a cardboard box */
+.how-kraft {
+  background-color: var(--color-kraft);
+  background-image: var(--grain), repeating-linear-gradient(90deg, #00000008 0 3px, transparent 3px 11px);
+  box-shadow: inset 0 10px 18px -10px #4a301640, inset 0 -10px 18px -10px #4a301640;
+}
+.how-kraft .how-lede { color: #3a2e20; }
+.how-inside { display: grid; gap: 3.5rem; align-items: start; }
+@media (min-width: 900px) {
+  .how-inside { grid-template-columns: 1.15fr 1fr; gap: 4rem; }
+  .how-photo { position: sticky; top: 3rem; }
+}
+.how-photo { position: relative; padding: 12px; background: #fffdf7; rotate: -1.5deg; box-shadow: 0 3px 0 #0000001f, 0 22px 40px #4a30164d; }
+.how-tape { position: absolute; z-index: 2; width: 7rem; height: 1.7rem; background: color-mix(in oklab, var(--tape) 88%, transparent); box-shadow: 0 1px 2px #0000001f; clip-path: polygon(2% 8%, 98% 0, 100% 50%, 97% 100%, 1% 94%, 0 48%); }
+.how-photo-tape-l { top: -.5rem; left: -2rem; rotate: -38deg; }
+.how-photo-tape-r { bottom: -.4rem; right: -2rem; rotate: -32deg; }
+.how-pin {
+  position: absolute; translate: -50% -50%; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%;
+  background: var(--color-mail-red); color: #fffdf7; border: 3px solid #fffdf7; box-shadow: 0 3px 8px #1f2a4466;
+  font-family: var(--font-paper); font-weight: 700; font-size: 1.15rem; cursor: default; transition: scale .15s, background .15s;
+}
+.how-pin:hover, .how-pin-on { scale: 1.2; background: var(--color-mail-blue); }
+.how-slip { position: relative; padding: 1.75rem 1.75rem 1.5rem; background: #fffdf7; rotate: 1deg; box-shadow: 0 3px 0 #0000001a, 0 22px 40px #4a30164d; }
+.how-slip-head { padding-bottom: 1rem; border-bottom: 3px double #1f2a4455; }
+.how-slip-head h3 { font-family: var(--font-paper); font-weight: 700; font-size: 1.9rem; line-height: 1.2; }
+.how-slip-head p { margin-top: .2rem; font-family: var(--font-hand); font-weight: 700; font-size: 1.5rem; color: var(--color-mail-blue); }
+.how-slip li { display: grid; grid-template-columns: 2.25rem 1fr; gap: .75rem; padding: .65rem .4rem; border-bottom: 1.5px dashed #1f2a4430; transition: background .15s; }
+.how-slip li.how-slip-on { background: color-mix(in oklab, var(--color-marker) 55%, transparent); }
+.how-slip-qty { font-family: var(--font-paper); font-weight: 700; font-size: 1.25rem; line-height: 1.4; color: var(--color-mail-red); }
+.how-slip-name { display: flex; align-items: center; gap: .5rem; font-weight: 700; font-size: 1.1rem; line-height: 1.4; }
+.how-slip-num { display: inline-grid; place-items: center; flex-shrink: 0; width: 1.65rem; height: 1.65rem; border-radius: 50%; background: var(--color-mail-red); color: #fffdf7; font-family: var(--font-paper); font-size: 1rem; }
+.how-slip-does { display: block; font-size: 1rem; line-height: 1.45; color: var(--color-ink-soft); }
+.how-slip-barcode { width: 11rem; height: 2rem; margin-top: 1.4rem; opacity: .8; }
+
+/* the build: photos on a string */
+.how-line { overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 1.5rem; scrollbar-width: thin; scrollbar-color: #1f2a4440 transparent; }
+.how-line:focus-visible { outline: 3px solid var(--color-mail-blue); outline-offset: -3px; }
+.how-line-track {
+  position: relative; display: flex; align-items: flex-start; gap: 2.75rem; width: max-content;
+  padding: 0 max(1.5rem, calc((100vw - 72rem) / 2));
+}
+.how-line-track::before {
+  content: ''; position: absolute; left: 0; right: 0; top: .9rem; height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='16'%3E%3Cpath d='M0 5 Q60 13 120 5 T240 5' fill='none' stroke='%231f2a44' stroke-opacity='.45' stroke-width='2'/%3E%3C/svg%3E") repeat-x;
+}
+.how-polaroid { position: relative; flex: none; width: 19rem; margin-top: 2rem; padding: .75rem .75rem 0; background: #fffdf7; transform-origin: 50% 0; scroll-snap-align: center; box-shadow: 0 2px 0 #1f2a441f, 0 14px 26px #1f2a4433; }
+.how-polaroid-tall { width: 14rem; }
+.how-polaroid-media { display: block; width: 100%; aspect-ratio: 4 / 3; }
+.how-polaroid-tall .how-polaroid-media { aspect-ratio: 4 / 5; }
+.how-polaroid-tape { top: -1.1rem; left: 50%; width: 5.5rem; translate: -50% 0; rotate: -4deg; }
+.how-polaroid-caption { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding: .6rem .25rem .85rem; }
+.how-polaroid-title { font-family: var(--font-hand); font-weight: 700; font-size: 1.65rem; line-height: 1.1; }
+.how-polaroid-when { font-family: var(--font-paper); font-weight: 500; font-size: 1rem; color: var(--color-ink-soft); white-space: nowrap; }
+.how-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; background: #eee8db; border: 2px dashed #1f2a4433; color: var(--color-ink-faint); font-family: var(--font-hand); font-weight: 700; font-size: 1.4rem; }
+.how-nudge { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; font-size: 1.5rem; cursor: pointer; }
+
+/* closing */
+.how-end { display: grid; gap: 3.5rem; align-items: center; padding-bottom: 8rem; }
+@media (min-width: 900px) { .how-end { grid-template-columns: 1fr 1fr; gap: 5rem; } }
+.how-team { position: relative; padding: .8rem .8rem 0; background: #fffdf7; rotate: -2deg; box-shadow: 0 2px 0 #1f2a441f, 0 18px 32px #1f2a4433; }
+.how-team figcaption { display: block; padding: .6rem .25rem .9rem; }
+.how-end-copy .how-lede { margin-left: 0; }
+.how-end-btn { display: inline-flex; align-items: center; min-height: 48px; padding: .65rem 1.6rem; font-size: 1.3rem; }
+
+/* the landing's second link */
+.landing-how { rotate: 2deg; }
+
+@media (max-width: 640px) {
+  .how-top { padding: 1.25rem; }
+  .how-postcard { padding: 9px; }
+  .how-postcard-stamp { width: 4.5rem; height: 5.4rem; top: -1.4rem; right: -.5rem; }
+  .how-postcard-postmark { width: 8rem; right: 2.5rem; }
+  .how-play-label { font-size: 1rem; padding: .55rem 1rem; }
+  .how-section { padding-block: 4.5rem; }
+  .how-polaroid { width: 16rem; }
+  .how-polaroid-tall { width: 12rem; }
+}
+

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { logOut, useAuth } from '../auth';
 import { BRAND, LINKS } from '../brand';
 import { PaperCityScene } from '../components/city/PaperCity';
+import { CutLetters } from '../components/CutLetters';
 import { RobotDoodle } from '../components/doodles';
 import { PaperLoader } from '../components/PaperLoader';
 import { LandingGlobe } from '../components/locate/LandingGlobe';
@@ -14,35 +15,6 @@ function PaperLogo() {
     <span className="sticker landing-logo relative inline-flex -rotate-2 items-center gap-2">
       <RobotDoodle className="h-10 w-11 -scale-x-100" />
       <span className="landing-wordmark">{BRAND.short}<span className="landing-logo-dot" aria-hidden>.</span></span>
-    </span>
-  );
-}
-
-/** Airmail red and blue, letter by letter, like the control room. */
-const CARD = ['#d64534', '#2f5aa8'];
-
-/** Letters cut from coloured card, each set down by hand (a hair crooked, a hair high or low). */
-function CutLetters({ text }: { text: string }) {
-  let n = 0;
-  return (
-    <span className="paper-title" aria-label={text}>
-      {[...text].map((ch, i) => {
-        if (ch === ' ') return <span key={i}>&nbsp;</span>;
-        const k = n++;
-        return (
-          <span
-            key={i}
-            aria-hidden
-            style={{
-              color: CARD[k % CARD.length],
-              rotate: `${[-5, 3, -2, 4, -3, 2, -4][k % 7]}deg`,
-              translate: `0 ${[0.02, -0.03, 0.01, -0.02, 0.03, -0.01, 0][k % 7]}em`,
-            }}
-          >
-            {ch}
-          </span>
-        );
-      })}
     </span>
   );
 }
@@ -104,7 +76,11 @@ export function Home() {
         </button>
       </div>
 
-      <footer className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-4 pb-6 ${show}`}>
+      <footer className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-wrap justify-center gap-x-4 gap-y-4 px-3 pb-6 sm:gap-x-6 ${show}`}>
+        <Link to="/how" className="sticker landing-github landing-how pointer-events-auto relative inline-flex min-h-11 items-center gap-2.5 px-5 py-2">
+          <RobotDoodle className="h-6 w-7 -scale-x-100" />
+          <span>how {BRAND.short} works</span>
+        </Link>
         <a href={LINKS.github} target="_blank" rel="noreferrer" className="sticker landing-github pointer-events-auto relative inline-flex min-h-11 items-center gap-2.5 px-5 py-2">
           <GitHubIcon className="h-5 w-5" />
           <span>GitHub</span>

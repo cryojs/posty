@@ -67,7 +67,7 @@ On Windows, the repo's READMEs use `py -3` instead of `python3`.
 
 ## Conventions
 
-- Keep the status tables in `docs/system.md` (and `src/pages/HowItWorks.tsx` statuses) current when a link starts working.
+- Keep the status tables in `docs/system.md` current when a link starts working.
 - The robot's public name comes from `software/frontend/src/brand.ts`.
 - Work is tracked in this repository's Git history and pull requests.
 
