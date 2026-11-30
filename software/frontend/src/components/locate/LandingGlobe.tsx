@@ -242,9 +242,9 @@ function GlobeLights() {
   });
   return (
     <>
-      <ambientLight intensity={0.55} />
-      <hemisphereLight args={['#dfe9ff', '#1a2140', 0.5]} />
-      <directionalLight ref={light} intensity={2.1} />
+      <ambientLight intensity={0.7} />
+      <hemisphereLight args={['#eef3ff', '#5a6688', 0.5]} />
+      <directionalLight ref={light} intensity={1.8} />
     </>
   );
 }
@@ -271,11 +271,11 @@ function arcPoints(a: THREE.Vector3, b: THREE.Vector3, n = 40): THREE.Vector3[] 
   return out;
 }
 
-/** Glowing routes between cities, with light running along them while the network searches. */
+/** Airmail routes between cities: cream dashes running along them while the network searches, red stops. */
 function Network({ T }: { T: Timeline }) {
   const group = useRef<THREE.Group>(null);
   const lines = useRef<(Line2 | null)[]>([]);
-  const dots = useMemo(() => new THREE.MeshBasicMaterial({ color: '#e6f7ff', transparent: true, opacity: 0 }), []);
+  const dots = useMemo(() => new THREE.MeshBasicMaterial({ color: COLORS.red, transparent: true, opacity: 0 }), []);
   const { arcs, nodes } = useMemo(() => {
     const v = CITIES.map(([la, lo]) => latLonToVector(la, lo));
     const pairs = new Set<string>();
@@ -314,7 +314,7 @@ function Network({ T }: { T: Timeline }) {
             lines.current[i] = l as Line2 | null;
           }}
           points={pts}
-          color="#b8ebff"
+          color="#fffdf7"
           lineWidth={2.4}
           dashed
           dashSize={0.06}
@@ -454,6 +454,30 @@ function Stars() {
   );
 }
 
+/**
+ * A white die-cut edge round the globe, like every other paper cutout on the site. It's a
+ * disc facing the camera, sized each frame so it always peeks out just past the globe's
+ * edge however close the camera is.
+ */
+function PaperRim() {
+  const rim = useRef<THREE.Mesh>(null);
+  useFrame(({ camera }) => {
+    const m = rim.current;
+    if (!m) return;
+    const d = camera.position.length();
+    // the globe's outline seen from distance d is a circle of this radius in the plane through its centre
+    const edge = d > 1.05 ? 1 / Math.sqrt(1 - 1 / (d * d)) : 4;
+    m.quaternion.copy(camera.quaternion);
+    m.scale.setScalar(Math.min(6, edge * 1.04));
+  });
+  return (
+    <mesh ref={rim} renderOrder={-1}>
+      <circleGeometry args={[1, 96]} />
+      <meshBasicMaterial color="#fffdf7" depthWrite={false} />
+    </mesh>
+  );
+}
+
 function caption(phase: Phase): string {
   const name = BRAND.name.toLowerCase();
   switch (phase) {
@@ -470,8 +494,7 @@ function caption(phase: Phase): string {
   }
 }
 
-const TAG =
-  'pointer-events-none absolute left-0 top-0 whitespace-nowrap rounded-[4px_6px_5px_7px] border-2 border-ink bg-card px-2 font-hand text-xl leading-tight text-ink shadow-[2px_2px_0_var(--color-ink)] transition-opacity duration-300';
+const TAG = 'cr-tag pointer-events-none absolute left-0 top-0 whitespace-nowrap px-2.5 py-0.5 text-base leading-tight transition-opacity duration-300';
 
 export function LandingGlobe({
   ordering,
@@ -631,7 +654,8 @@ export function LandingGlobe({
           <GlobeRig T={tl} />
           <GlobeLights />
           {/* the camera does the turning and tilting, so the globe sits square */}
-          <PaperEarth speed={0} startLongitude={0} lean={0} tilt={0} detail={GLOBE_DETAIL} />
+          <PaperRim />
+          <PaperEarth speed={0} startLongitude={0} lean={0} tilt={0} detail={GLOBE_DETAIL} crumple={0.45} />
           <Network T={tl} />
           {located && tl.user && (
             <>
@@ -654,7 +678,7 @@ export function LandingGlobe({
         <>
           <div
             ref={level}
-            className="absolute left-1/2 top-[9%] -translate-x-1/2 rotate-[-2deg] whitespace-nowrap rounded-[4px_6px_5px_7px] border-2 border-ink bg-card px-3 font-hand text-3xl text-ink shadow-[3px_3px_0_var(--color-ink)]"
+            className="sticker absolute left-1/2 top-[9%] -translate-x-1/2 rotate-[-2deg] whitespace-nowrap px-4 py-1 font-paper text-2xl font-bold text-ink"
             style={{ opacity: 0 }}
           />
           {text && (
@@ -683,8 +707,12 @@ export function LandingGlobe({
           <p ref={credit} className="absolute bottom-1 right-2 text-[11px] text-ink-soft" style={{ opacity: 0 }}>
             map data © OpenStreetMap contributors · Natural Earth
           </p>
-          <button type="button" onClick={() => (T.current.skip = true)} className="flight-skip absolute bottom-7 left-1/2 -translate-x-1/2">
-            skip the journey <span aria-hidden>· esc</span>
+          <button
+            type="button"
+            onClick={() => (T.current.skip = true)}
+            className="sticker sticker-sm sticker-flat absolute bottom-7 left-1/2 inline-flex min-h-11 -translate-x-1/2 items-center gap-2 whitespace-nowrap px-4 text-sm"
+          >
+            skip the journey <kbd className="cr-kbd" aria-hidden>esc</kbd>
           </button>
         </>
       )}

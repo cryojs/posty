@@ -109,14 +109,20 @@ export type PaperEarthProps = {
   atmosphere?: boolean;
   /** Icosphere subdivisions; lower for slow devices. */
   detail?: number;
+  /** How deeply the paper is folded: 1 is the full origami crumple, lower is smoother paper. */
+  crumple?: number;
 };
 
 /**
  * The origami earth, radius 1, centred on the origin. Put it anywhere in an R3F scene
  * (scale/position the parent group). Needs some light: see `EarthLights`.
  */
-export function PaperEarth({ speed = 0.05, startLongitude = -40, lean = 0.55, tilt = 0.12, clouds = true, atmosphere = true, detail = 18 }: PaperEarthProps) {
-  const geometry = useMemo(() => buildPaperEarth({ detail }), [detail]);
+export function PaperEarth({ speed = 0.05, startLongitude = -40, lean = 0.55, tilt = 0.12, clouds = true, atmosphere = true, detail = 18, crumple = 1 }: PaperEarthProps) {
+  const geometry = useMemo(() => {
+    // the same defaults as buildPaperEarth, scaled
+    const soften = Math.min(1, 18 / detail);
+    return buildPaperEarth({ detail, landHeight: 0.022 * Math.sqrt(soften) * Math.max(crumple, 0.6), fold: 0.03 * soften * crumple });
+  }, [detail, crumple]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   const spin = useRef<Group>(null);
   const sky = useRef<Group>(null);

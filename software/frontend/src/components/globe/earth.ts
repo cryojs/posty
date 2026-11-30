@@ -45,12 +45,12 @@ function hash3(x: number, y: number, z: number): number {
   return s - Math.floor(s);
 }
 
-/** Paper colours, taken from the origami-earth reference. */
+/** Paper colours, in the site's palette: airmail blue sea, the park's lawn green, kraft sand, cream ice. */
 export const EARTH_COLORS = {
-  ocean: ['#2a6cc9', '#2f76d3', '#2563bb', '#3480d8'],
-  green: ['#8ea65a', '#7f9a4c', '#97ae63', '#73904a'],
-  sand: ['#ece3cc', '#e4d8bb'],
-  ice: ['#f6f3ea', '#ebe8df'],
+  ocean: ['#5089d4', '#548cd6', '#4c85d0', '#5890d8'],
+  green: ['#9cc58a', '#97c185', '#a1c98f', '#93bd81'],
+  sand: ['#efe0c0', '#ebdab7'],
+  ice: ['#fffdf7', '#f3eee3'],
 };
 
 /** Rough boxes for the cream "desert" paper: Sahara, Arabia, Australia, Gobi, US southwest. */
@@ -113,8 +113,8 @@ export function buildPaperEarth({
     const terrain = terrainAt(lat, lon);
     const h = hash3(centroid.x, centroid.y, centroid.z);
     let palette = EARTH_COLORS[terrain];
-    // Speckle some cream paper into the green, like the reference.
-    if (terrain === 'green' && h > 0.82) palette = EARTH_COLORS.sand;
+    // A few flecks of cream paper in the green, like the reference.
+    if (terrain === 'green' && h > 0.93) palette = EARTH_COLORS.sand;
     color.set(palette[Math.floor(h * 997) % palette.length]);
 
     // Fold the face into a 3-sided pyramid: the centre pops out or tucks in.
