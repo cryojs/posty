@@ -2,7 +2,7 @@
 
 A little delivery robot you can talk to. Say "Posty, take this to room B" through [VoiceOS](https://www.voiceos.com), and Posty drives there while the web control room shows what it heard and where it's going.
 
-First place at Terminal Hacks, Toronto Metropolitan University, November 2026.
+First place at [Terminal X26](https://events.cantutor.ai/), a one-day hackathon at Toronto Metropolitan University on November 28, 2026 ([results](https://events.cantutor.ai/results)).
 
 ![The Posty landing page: a paper-cutout Paris with the Eiffel Tower and Posty robots at a crossroads](docs/images/landing.jpg)
 

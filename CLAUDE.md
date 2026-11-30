@@ -85,4 +85,4 @@ Several teammates may each be using Claude Code at once. Sessions can't see each
 
 When suggesting new work, describe what to do, why, which files are involved, and when it counts as done so a fresh session can pick it up.
 
-**Posty won first place at Terminal Hacks (November 2026; the prompt was "a web app that integrates VoiceOS"). It is now a portfolio project.** Rank work by what visitors to the site and the repo will see: the demo, polish, reliability, then code quality and docs.
+**Posty won first place at Terminal X26 (a CANtutor AI hackathon at TMU, November 28, 2026; the prompt was "a web app that integrates VoiceOS"). It is now a portfolio project.** Rank work by what visitors to the site and the repo will see: the demo, polish, reliability, then code quality and docs.
