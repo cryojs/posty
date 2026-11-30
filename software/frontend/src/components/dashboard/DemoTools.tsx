@@ -1,27 +1,33 @@
 import { BRAND } from '../../brand';
+import { useShallow } from 'zustand/react/shallow';
 import { useRobot } from '../../robot/store';
 
 /** Simulator-only toys for the public demo, folded away so they don't crowd the real controls. */
 export function DemoTools() {
-  const { client, demo, simSpeed, setSimSpeed, clickMode, setClickMode, snapshot } = useRobot();
+  const { client, demo, simSpeed, setSimSpeed, clickMode, setClickMode, boxes } = useRobot(
+    useShallow((s) => ({
+      client: s.client,
+      demo: s.demo,
+      simSpeed: s.simSpeed,
+      setSimSpeed: s.setSimSpeed,
+      clickMode: s.clickMode,
+      setClickMode: s.setClickMode,
+      boxes: s.snapshot?.obstacles.length ?? 0,
+    })),
+  );
   if (!demo || !client?.isSimulated) return null;
-  const boxes = snapshot?.obstacles.length ?? 0;
   return (
-    <details className="group rounded-[7px_10px_6px_9px] border-[1.5px] border-dashed border-ink/40 px-3 py-1.5">
-      <summary className="cursor-pointer list-none font-hand text-xl text-ink-soft group-open:text-ink">
-        <span className="inline-block transition-transform group-open:rotate-90">▸</span> demo toys
+    <details className="cr-card group px-3 py-2">
+      <summary className="cr-title cursor-pointer list-none !text-base text-ink-soft hover:!text-mail-blue">
+        <span className="inline-block text-sm text-ink-soft transition-transform group-open:rotate-90">▸</span> demo toys
       </summary>
       <div className="mt-2 space-y-2 pb-1">
         {client.setTimeScale && (
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm text-ink">sim speed</span>
-            <div className="flex overflow-hidden rounded-[8px_11px_7px_10px] border-2 border-ink bg-card text-sm">
+            <div className="cr-seg text-sm">
               {[1, 3, 10].map((x) => (
-                <button
-                  key={x}
-                  onClick={() => setSimSpeed(x)}
-                  className={`px-2.5 py-0.5 font-mono font-bold ${simSpeed === x ? 'bg-ink text-card' : 'text-ink hover:bg-marker'}`}
-                >
+                <button key={x} onClick={() => setSimSpeed(x)} aria-pressed={simSpeed === x}>
                   {x}×
                 </button>
               ))}

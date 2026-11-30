@@ -352,32 +352,11 @@ export function Map2D({ plan, mini = false }: { plan: FloorPlan; mini?: boolean 
         }
       }
 
-      // robot: body circle + heading wedge
+      // robot: a "you are here" dot, like a phone map: blue with a white ring,
+      // a soft halo, and a beam fanning out the way it faces
       if (snap && snap.floor === plan.floor) {
         const [x, y] = S(snap.pose);
-        const r = mini ? 5 : Math.max(8, Math.min(0.3 * scale, 40));
-        const th = -snap.pose.theta; // screen y points down
-        c.beginPath();
-        c.arc(x, y, r * 2.2, th - 0.5, th + 0.5);
-        c.lineTo(x, y);
-        c.closePath();
-        c.fillStyle = 'rgba(214,69,52,0.18)';
-        c.fill();
-        c.beginPath();
-        c.arc(x, y, r, 0, Math.PI * 2);
-        c.fillStyle = COLORS.robot;
-        c.fill();
-        c.lineWidth = 2.5;
-        c.strokeStyle = COLORS.ink;
-        c.stroke();
-        c.beginPath();
-        // heading arrow, kept inside the body
-        c.moveTo(x + Math.cos(th) * r * 0.72, y + Math.sin(th) * r * 0.72);
-        c.lineTo(x + Math.cos(th + 2.5) * r * 0.55, y + Math.sin(th + 2.5) * r * 0.55);
-        c.lineTo(x + Math.cos(th - 2.5) * r * 0.55, y + Math.sin(th - 2.5) * r * 0.55);
-        c.closePath();
-        c.fillStyle = COLORS.red;
-        c.fill();
+        drawHereDot(c, x, y, -snap.pose.theta, mini ? 5.5 : 8);
       }
 
       // crosshair under the cursor while placing
@@ -488,7 +467,7 @@ export function Map2D({ plan, mini = false }: { plan: FloorPlan; mini?: boolean 
       />
       {tip && (
         <div
-          className="pointer-events-none absolute z-10 whitespace-nowrap rounded-sm bg-ink px-1.5 py-0.5 font-mono text-[11px] text-card"
+          className="pointer-events-none absolute z-10 whitespace-nowrap rounded-md bg-ink px-2 py-0.5 font-paper text-xs font-medium text-card"
           style={{ left: tip.x + 12, top: tip.y + 12 }}
         >
           {tip.text}
@@ -501,7 +480,7 @@ export function Map2D({ plan, mini = false }: { plan: FloorPlan; mini?: boolean 
               setFollow(false);
               fit();
             }}
-            className="btn-paper justify-center px-2.5 py-1 text-sm"
+            className="sticker sticker-sm relative inline-flex items-center gap-1.5 px-3 py-1 text-sm"
             title="Show the whole floor"
           >
             <FitIcon /> fit
@@ -510,4 +489,40 @@ export function Map2D({ plan, mini = false }: { plan: FloorPlan; mini?: boolean 
       )}
     </div>
   );
+}
+
+const HERE_BLUE = '#2f74e0';
+
+/** The robot as a map location dot. `th` is the heading on screen (y down), `r` the dot radius in px. */
+export function drawHereDot(c: CanvasRenderingContext2D, x: number, y: number, th: number, r: number) {
+  // beam: a soft cone that fades with distance
+  const reach = r * 4.6;
+  const beam = c.createRadialGradient(x, y, r * 0.6, x, y, reach);
+  beam.addColorStop(0, 'rgba(47,116,224,0.55)');
+  beam.addColorStop(1, 'rgba(47,116,224,0)');
+  c.beginPath();
+  c.moveTo(x, y);
+  c.arc(x, y, reach, th - 0.55, th + 0.55);
+  c.closePath();
+  c.fillStyle = beam;
+  c.fill();
+  // halo
+  c.beginPath();
+  c.arc(x, y, r * 2.3, 0, Math.PI * 2);
+  c.fillStyle = 'rgba(47,116,224,0.14)';
+  c.fill();
+  // white ring with a soft shadow, then the dot
+  c.save();
+  c.shadowColor = 'rgba(31,42,68,0.45)';
+  c.shadowBlur = r * 0.9;
+  c.shadowOffsetY = r * 0.15;
+  c.beginPath();
+  c.arc(x, y, r + Math.max(2, r * 0.35), 0, Math.PI * 2);
+  c.fillStyle = '#ffffff';
+  c.fill();
+  c.restore();
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fillStyle = HERE_BLUE;
+  c.fill();
 }

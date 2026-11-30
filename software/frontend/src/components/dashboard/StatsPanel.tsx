@@ -17,7 +17,7 @@ const TONE: Record<string, string> = {
 function Stat({ label, value, unit, title }: { label: string; value: string | null; unit?: string; title?: string }) {
   return (
     <div className="min-w-0 px-2 first:pl-0 last:pr-0" title={title}>
-      <dt className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">{label}</dt>
+      <dt className="cr-label">{label}</dt>
       <dd className={`truncate font-mono text-base leading-tight tabular-nums ${value == null ? 'text-ink-faint' : 'text-ink'}`}>
         {value ?? '—'}
         {value != null && unit && <span className="ml-0.5 text-xs text-ink-soft">{unit}</span>}
@@ -57,7 +57,7 @@ export function StatsPanel() {
   const dist = s.distanceRemaining;
 
   return (
-    <section className="space-y-3">
+    <section className="cr-card space-y-3 p-3">
       <div className="flex items-center justify-between gap-3">
         <span
           className={`-rotate-2 shrink-0 rounded-[4px_7px_5px_6px] border-[2.5px] px-2 py-0.5 font-mono text-sm font-bold uppercase tracking-wider opacity-90 ${TONE[st.tone]}`}
@@ -68,7 +68,7 @@ export function StatsPanel() {
           {s.goal ? `→ ${s.goal.label ?? 'that spot'}` : s.status === 'driving' ? `you're driving ${name}` : `${name} is free`}
         </span>
       </div>
-      <dl className="grid grid-cols-4 divide-x divide-ink/15">
+      <dl className="grid grid-cols-4 divide-x divide-ink/10">
         <Stat label="eta" value={enRoute && s.eta != null ? fmtDuration(s.eta / speedUp) : null} />
         <Stat label="distance" value={enRoute && Number.isFinite(dist) ? dist.toFixed(dist >= 100 ? 0 : 1) : null} unit="m" />
         <Stat label="speed" value={s.speed.toFixed(2)} unit="m/s" />

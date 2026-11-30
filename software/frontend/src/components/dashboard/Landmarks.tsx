@@ -29,8 +29,8 @@ export function Landmarks() {
   };
 
   return (
-    <section className="space-y-2 rotate-[0.3deg] border-2 border-ink bg-card p-3 shadow-[2px_3px_0_rgba(31,42,68,.2)]">
-      <div className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-soft">landmarks on the robot's map</div>
+    <section className="cr-card space-y-2 p-3">
+      <h3 className="cr-title">landmarks on the robot's map</h3>
       <form onSubmit={save} className="flex gap-2">
         <input
           value={name}
@@ -38,9 +38,9 @@ export function Landmarks() {
           maxLength={40}
           placeholder="name this spot, e.g. whiteboard"
           aria-label="Landmark name"
-          className="min-w-0 flex-1 border-b-2 border-dashed border-ink bg-transparent px-1 font-hand text-xl text-ink outline-none placeholder:text-ink-faint focus:border-solid"
+          className="min-w-0 flex-1 rounded-[10px_13px_9px_12px] bg-[#eef3f4] px-2.5 py-1 font-paper text-sm text-ink shadow-[inset_0_1px_2px_rgba(31,42,68,.14)] outline-none placeholder:text-ink-faint focus-visible:ring-2 focus-visible:ring-mail-blue"
         />
-        <button type="submit" disabled={!name.trim()} className="btn-paper shrink-0 px-2 py-1 text-sm">
+        <button type="submit" disabled={!name.trim()} className="sticker sticker-sm relative shrink-0 px-2.5 py-1 text-sm">
           📍 save here
         </button>
       </form>
@@ -50,7 +50,7 @@ export function Landmarks() {
           drive {BRAND.name.toLowerCase()} to a spot, name it and save it. name one “home” to make it the dock.
         </p>
       ) : (
-        <ul className="divide-y divide-dashed divide-ink/15">
+        <ul className="divide-y divide-ink/[.08]">
           {marks.map((d) => (
             <li key={d.id} className="flex items-center gap-2 py-1">
               <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{d.name}</span>

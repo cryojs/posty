@@ -209,9 +209,7 @@ function FollowButton() {
     <button
       onClick={() => setFollow(true)}
       title={`Follow ${BRAND.name} again (F)`}
-      className={`pointer-events-auto rounded-[9px_12px_8px_11px] border-2 border-ink px-3 py-1 text-sm font-semibold shadow-[2px_2px_0_var(--color-ink)] ${
-        follow ? 'bg-ink text-card' : 'bg-marker text-ink hover:-translate-y-px'
-      }`}
+      className={`sticker sticker-sm pointer-events-auto relative px-3 py-1 text-sm ${follow ? 'sticker-blue' : 'sticker-yellow'}`}
     >
       <span className="inline-flex items-center gap-1.5">
         <LocateIcon className="text-[15px]" />
@@ -226,7 +224,7 @@ function BatteryChip() {
   const level = useRobot((s) => s.snapshot?.battery);
   if (level == null) return null;
   return (
-    <span className="pointer-events-auto rounded-[9px_12px_8px_11px] border-2 border-ink bg-card px-3 py-[5px] text-ink shadow-[2px_2px_0_var(--color-ink)]">
+    <span className="sticker sticker-sm pointer-events-auto relative flex items-center self-stretch px-3">
       <Battery level={level} />
     </span>
   );
@@ -245,8 +243,8 @@ function MapSwitch() {
   const current = currentMap();
   if (current === 'placeholder') return null;
   return (
-    <fieldset className="space-y-1 border-b border-dashed border-ink/25 pb-2">
-      <legend className="mb-1 font-mono text-[10px] font-bold uppercase tracking-widest text-ink-soft">map</legend>
+    <fieldset className="space-y-1 border-b border-ink/10 pb-2">
+      <legend className="cr-label mb-1">map</legend>
       {(Object.keys(MAP_COPY) as (keyof typeof MAP_COPY)[]).map((m) => (
         <label key={m} className="flex cursor-pointer items-start gap-2 text-sm text-ink">
           <input
@@ -280,12 +278,12 @@ function Toolbar({ hasPlan }: { hasPlan: boolean }) {
         <button
           onClick={() => setLayersOpen((o) => !o)}
           aria-expanded={layersOpen}
-          className="rounded-[9px_12px_8px_11px] border-2 border-ink bg-card px-3 py-1 text-sm font-semibold text-ink shadow-[2px_2px_0_var(--color-ink)] hover:bg-marker"
+          className="sticker sticker-sm relative px-3 py-1 text-sm"
         >
           layers ▾
         </button>
         {layersOpen && (
-          <div className="absolute left-0 top-full z-10 mt-1.5 w-56 space-y-1.5 rounded-[9px_12px_8px_11px] border-2 border-ink bg-card p-2.5 shadow-[3px_3px_0_var(--color-ink)]">
+          <div className="cr-card absolute left-0 top-full z-10 mt-2.5 w-60 space-y-1.5 p-3 !shadow-[0_0_0_1px_rgba(31,42,68,.08),0_14px_30px_rgba(31,42,68,.25)]">
             <MapSwitch />
             {keys.map((k) => (
               <label key={k} className="flex cursor-pointer items-start gap-2 text-sm text-ink">
@@ -341,7 +339,7 @@ export function MapScene({ plan }: { plan: FloorPlan }) {
       <div className="pointer-events-none absolute left-3 right-3 top-3 flex flex-col items-start gap-2">
         <Toolbar hasPlan={!!plan.planImage} />
         {clickMode !== 'navigate' && (
-          <p className="rounded-sm bg-marker px-1.5 font-hand text-xl leading-tight text-ink">
+          <p className="cr-tag !bg-marker px-2.5 py-1 text-sm">
             {clickMode === 'obstacle'
               ? 'click the floor to drop a box in the way'
               : poseAnchor
@@ -353,7 +351,7 @@ export function MapScene({ plan }: { plan: FloorPlan }) {
 
       {/* always-on overview of the whole floor; click it to send */}
       <div
-        className="absolute bottom-3 right-3 hidden overflow-hidden rounded-[6px_9px_7px_8px] border-2 border-ink bg-card shadow-[3px_3px_0_var(--color-ink)] sm:block"
+        className="absolute bottom-4 right-4 hidden rotate-[0.6deg] overflow-hidden rounded-[8px] border-[5px] border-[#fffdf7] bg-[#fffdf7] shadow-[0_2px_0_rgba(31,42,68,.12),0_14px_28px_rgba(31,42,68,.3)] sm:block"
         style={large ? { width: 'min(46%, 520px)', aspectRatio: `${aspect}` } : { width: 'min(30%, 260px)', aspectRatio: `${aspect}` }}
       >
         <Map2D plan={plan} mini />

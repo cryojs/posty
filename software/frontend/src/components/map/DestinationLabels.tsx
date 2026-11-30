@@ -70,7 +70,7 @@ export function DestinationLabelOverlay({ destinations, labels }: { destinations
               else labels.current?.delete(d.id);
             }}
             style={{ visibility: 'hidden' }}
-            className="absolute left-0 top-0 whitespace-nowrap rounded-[4px_6px_5px_5px] border-2 border-ink bg-card px-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-ink"
+            className="cr-tag absolute left-0 top-0 whitespace-nowrap px-1.5 text-[11px] !font-medium text-ink-soft"
           >
             {d.name}
           </span>
@@ -87,7 +87,7 @@ export function DestinationLabelOverlay({ destinations, labels }: { destinations
           onDoubleClick={() => void sendPending()}
           style={{ visibility: 'hidden' }}
           title={`Plan a trip to ${d.name} (double-click to send right away)`}
-          className="pointer-events-auto absolute left-0 top-0 whitespace-nowrap rounded-[10px_14px_9px_13px] border-2 border-ink bg-card px-2 pb-0.5 font-hand text-lg leading-tight text-ink shadow-[2px_2px_0_var(--color-ink)] transition-colors hover:bg-marker"
+          className="cr-tag pointer-events-auto absolute left-0 top-0 whitespace-nowrap px-2.5 py-0.5 text-sm leading-tight transition-colors hover:!bg-marker"
         >
           {d.name}
         </button>

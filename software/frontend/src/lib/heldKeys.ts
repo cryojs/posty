@@ -5,6 +5,8 @@
  */
 const held = new Set<string>();
 let installed = false;
+const watchers = new Set<() => void>();
+const changed = () => watchers.forEach((w) => w());
 
 const MOVE: Record<string, [number, number]> = {
   w: [0, 1],
@@ -29,12 +31,26 @@ function install() {
     if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
     const k = e.key.toLowerCase();
     if (k in MOVE || k === 'shift') {
-      held.add(k);
       if (k.startsWith('arrow')) e.preventDefault(); // don't scroll the page
+      if (held.has(k)) return; // key repeat
+      held.add(k);
+      changed();
     }
   });
-  window.addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
-  window.addEventListener('blur', () => held.clear());
+  window.addEventListener('keyup', (e) => {
+    if (held.delete(e.key.toLowerCase())) changed();
+  });
+  window.addEventListener('blur', () => {
+    held.clear();
+    changed();
+  });
+}
+
+/** Call `fn` whenever a movement key (or Shift) goes down or up. Returns the unsubscribe. */
+export function watchKeys(fn: () => void): () => void {
+  install();
+  watchers.add(fn);
+  return () => watchers.delete(fn);
 }
 
 /** While the robot is being driven by keyboard, WASD belongs to it, not the camera. */

@@ -69,25 +69,36 @@ export function EventLog({ title }: { title?: ReactNode }) {
   const focusOn = useRobot((s) => s.focusOn);
   const floor = useRobot((s) => s.snapshot?.floor);
   const [filter, setFilter] = useState<Filter>('all');
+  // starts folded up: the map and the controls come first
+  const [open, setOpen] = useState(false);
   const issues = logs.filter(isIssue).length;
   const shown = filter === 'all' ? logs : logs.filter(FILTERS[filter]);
 
   return (
-    <section className="flex flex-1 !shrink flex-col">
+    <section className={`flex flex-col ${open ? 'flex-1 !shrink' : ''}`}>
       <div className="flex items-center justify-between gap-2">
-        {title ?? <h3 className="font-hand text-2xl leading-none text-ink">logbook</h3>}
-        <div className="flex items-center gap-2">
-          <div className="flex overflow-hidden rounded-[7px_10px_6px_9px] border-[1.5px] border-ink text-xs">
+        <h3>
+          <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="group flex items-baseline gap-2 text-left">
+            <span aria-hidden className={`inline-block text-sm text-ink-soft transition-transform ${open ? 'rotate-90' : ''}`}>
+              ▸
+            </span>
+            <span className="cr-title group-hover:text-mail-blue">{title ?? 'logbook'}</span>
+            {!open && logs.length > 0 && (
+              <span className="cr-label">
+                {logs.length}
+                {issues > 0 && <span className="text-mail-red"> · {issues} issues</span>}
+              </span>
+            )}
+          </button>
+        </h3>
+        {open && (
+          <div className="flex items-center gap-2">
+          <div className="cr-seg text-xs">
             {(['all', 'trips', 'voice', 'issues'] as const).map((f) => (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                aria-pressed={filter === f}
-                className={`px-2 py-0.5 font-semibold ${filter === f ? 'bg-ink text-card' : 'bg-card text-ink hover:bg-marker/60'}`}
-              >
+              <button key={f} onClick={() => setFilter(f)} aria-pressed={filter === f} className="!px-2 !py-0.5">
                 {f}
                 {f === 'issues' && issues > 0 && (
-                  <span className={`ml-1 font-mono ${filter === f ? 'text-marker' : 'text-mail-red'}`}>{issues}</span>
+                  <span className={`ml-1 ${filter === f ? 'text-marker' : 'text-mail-red'}`}>{issues}</span>
                 )}
               </button>
             ))}
@@ -101,12 +112,13 @@ export function EventLog({ title }: { title?: ReactNode }) {
           >
             <ClearIcon className="text-base" />
           </button>
-        </div>
+          </div>
+        )}
       </div>
 
-      <ol className="sketch-soft mt-2 min-h-32 flex-1 overflow-y-auto bg-card py-1">
+      {open && <ol className="cr-card mt-2 min-h-32 flex-1 overflow-y-auto py-1">
         {shown.length === 0 && (
-          <li className="px-3 py-2 font-hand text-lg text-ink-faint">
+          <li className="cr-label px-3 py-2">
             {logs.length === 0 ? 'nothing yet…' : `no ${filter} to show`}
           </li>
         )}
@@ -129,7 +141,7 @@ export function EventLog({ title }: { title?: ReactNode }) {
             </>
           );
           return (
-            <li key={l.id} className="border-b border-dashed border-ink/10 last:border-b-0">
+            <li key={l.id} className="border-b border-ink/[.07] last:border-b-0">
               {jump ? (
                 <button
                   onClick={() => focusOn(l.at!)}
@@ -144,7 +156,7 @@ export function EventLog({ title }: { title?: ReactNode }) {
             </li>
           );
         })}
-      </ol>
+      </ol>}
     </section>
   );
 }

@@ -861,3 +861,221 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--color-mail-blue
   .how-polaroid-tall { width: 12rem; }
 }
 
+/* ---------- control room ----------
+   The same paper world as the landing and /how pages: a sky-blue desk, white paper cards,
+   die-cut stickers for the things you press, Fredoka for headings. */
+@layer components {
+/* the shipping label's airmail edge, inside the card's rounded corners */
+.cr-card.cr-airmail {
+  background:
+    repeating-linear-gradient(-45deg, var(--color-mail-red) 0 14px, #fffdf7 14px 22px, var(--color-mail-blue) 22px 36px, #fffdf7 36px 44px) top / 100% 6px no-repeat,
+    #fffdf7;
+}
+.cr-top {
+  background: linear-gradient(180deg, #add7ef, #c6e3f1);
+  box-shadow: 0 1px 0 #1f2a4422, 0 6px 14px -8px #1f2a4455;
+}
+.cr-side {
+  background: linear-gradient(180deg, #cfe6f1, #e2eff4 32rem, #e8f1f3);
+}
+.cr-card {
+  background: #fffdf7;
+  border-radius: 14px 18px 13px 17px;
+  box-shadow:
+    0 1px 0 rgba(31, 42, 68, 0.1),
+    0 6px 16px rgba(31, 42, 68, 0.11);
+}
+.cr-title {
+  font-family: var(--font-paper);
+  font-weight: 700;
+  font-size: 1.2rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+.cr-label {
+  font-family: var(--font-paper);
+  font-weight: 600;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  color: var(--color-ink-soft);
+}
+.cr-kbd {
+  font-family: var(--font-paper);
+  font-weight: 600;
+  font-size: 0.7rem;
+  padding: 0 0.3rem 1px;
+  border-radius: 5px;
+  background: #fffdf7;
+  box-shadow: 0 1px 0 rgba(31, 42, 68, 0.3), 0 0 0 1px rgba(31, 42, 68, 0.12);
+}
+/* a pill switch: the picked option is a little blue sticker sitting in a groove */
+.cr-seg {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #e3ecf0;
+  box-shadow: inset 0 1px 2px rgba(31, 42, 68, 0.14);
+  font-family: var(--font-paper);
+  font-weight: 600;
+}
+.cr-seg.flex-col {
+  border-radius: 14px;
+}
+.cr-seg > button {
+  flex: 1;
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  color: var(--color-ink-soft);
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+.cr-seg.flex-col > button {
+  border-radius: 11px;
+}
+.cr-seg > button:hover {
+  color: var(--color-ink);
+  background: #fffdf799;
+}
+.cr-seg > button[aria-pressed='true'],
+.cr-seg > button[aria-selected='true'],
+.cr-seg > button[aria-checked='true'] {
+  background: var(--color-mail-blue);
+  color: #fffdf7;
+  box-shadow: 0 2px 0 rgba(31, 42, 68, 0.28);
+}
+/* deliver / drive: a manila folder with two tabs. The open tab is the folder's own colour
+   and joins it; the other sits behind, a shade darker. */
+.cr-folder-tabs {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 0 12px;
+}
+.cr-folder-tabs > [role='tab'] {
+  font-family: var(--font-paper);
+  font-weight: 600;
+  font-size: 0.875rem;
+  line-height: 1.1;
+  padding: 0.4rem 0.95rem 0.45rem;
+  border-radius: 11px 13px 0 0;
+  background: #dcc6a1;
+  color: #5a4528;
+  box-shadow: inset 0 -4px 5px -4px rgba(31, 42, 68, 0.22);
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    padding 0.15s;
+}
+.cr-folder-tabs > [role='tab']:hover {
+  background: #e5d2b1;
+  color: var(--color-ink);
+}
+.cr-folder-tabs > [role='tab'][aria-selected='true'] {
+  background: #efe1c6;
+  color: var(--color-ink);
+  padding-top: 0.6rem;
+  box-shadow: 0 -3px 6px -3px rgba(31, 42, 68, 0.16);
+}
+.cr-folder-body {
+  background: #efe1c6;
+  border-radius: 14px 16px 13px 15px;
+  padding: 10px;
+  box-shadow:
+    0 1px 0 rgba(31, 42, 68, 0.1),
+    0 6px 16px rgba(31, 42, 68, 0.11);
+}
+/* drive pad keys: thick paper keys that sink when held, by pointer or keyboard */
+.cr-key {
+  font-family: var(--font-paper);
+  font-weight: 700;
+  background: #fffdf7;
+  color: var(--color-ink);
+  border-radius: 12px 15px 11px 14px;
+  box-shadow:
+    inset 0 -3px 0 rgba(31, 42, 68, 0.1),
+    0 0 0 1px rgba(31, 42, 68, 0.1),
+    0 4px 0 rgba(31, 42, 68, 0.28),
+    0 7px 12px rgba(31, 42, 68, 0.16);
+  transition:
+    transform 0.07s,
+    box-shadow 0.07s,
+    background-color 0.07s;
+}
+.cr-key:hover:not(:disabled) {
+  background: #fff;
+  color: var(--color-mail-blue);
+}
+.cr-key-stop {
+  color: var(--color-ink-faint);
+  background: #f1ece2;
+}
+.cr-key[data-held] {
+  transform: translateY(3px);
+  background: var(--color-marker);
+  color: var(--color-ink);
+  box-shadow:
+    inset 0 -1px 0 rgba(31, 42, 68, 0.1),
+    0 0 0 1px rgba(31, 42, 68, 0.12),
+    0 1px 0 rgba(31, 42, 68, 0.28),
+    0 2px 4px rgba(31, 42, 68, 0.16);
+}
+.cr-key:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* a paper tag: lighter than a sticker, for labels that sit on the map in numbers */
+.cr-tag {
+  font-family: var(--font-paper);
+  font-weight: 600;
+  background: #fffdf7;
+  color: var(--color-ink);
+  border-radius: 9px 11px 8px 10px;
+  box-shadow:
+    0 0 0 1px rgba(31, 42, 68, 0.12),
+    0 2px 0 rgba(31, 42, 68, 0.22),
+    0 4px 8px rgba(31, 42, 68, 0.14);
+}
+}
+
+/* small stickers for crowded places: a smaller peel and a closer shadow */
+.sticker-sm {
+  filter: drop-shadow(0 4px 5px rgba(31, 42, 68, 0.22));
+}
+a.sticker.sticker-sm,
+button.sticker.sticker-sm {
+  --peel: 12px;
+}
+a.sticker.sticker-sm:hover,
+button.sticker.sticker-sm:hover,
+a.sticker.sticker-sm:focus-visible,
+button.sticker.sticker-sm:focus-visible {
+  --peel: 17px;
+  transform: translateY(-2px) rotate(-1deg);
+  filter: drop-shadow(0 7px 7px rgba(31, 42, 68, 0.26));
+}
+button.sticker:disabled,
+button.sticker.sticker-sm:disabled {
+  --peel: 0px;
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  filter: drop-shadow(0 2px 3px rgba(31, 42, 68, 0.16));
+}
+.control-room a:focus-visible,
+.control-room button:focus-visible,
+.control-room summary:focus-visible {
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-key,
+  .cr-seg > button,
+  .cr-folder-tabs > [role='tab'] {
+    transition: none;
+  }
+}

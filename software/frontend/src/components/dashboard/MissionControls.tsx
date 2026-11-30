@@ -1,6 +1,8 @@
 import { BRAND } from '../../brand';
+import { useShallow } from 'zustand/react/shallow';
 import { previewDistance, useRobot } from '../../robot/store';
 import type { Building } from '../../robot/types';
+import { DockIcon, HaltIcon } from '../icons';
 import { fmtDuration, fmtMeters } from './format';
 import { RoomPicker } from './RoomPicker';
 
@@ -8,7 +10,10 @@ const SIM_SPEED = 0.6;
 
 export function MissionControls({ building }: { building: Building }) {
   const {
-    snapshot,
+    motors,
+    status,
+    trip,
+    robotFloor,
     pendingGoal,
     previewPath,
     clickMode,
@@ -20,14 +25,31 @@ export function MissionControls({ building }: { building: Building }) {
     returnHome,
     setClickMode,
     simSpeed,
-  } = useRobot();
-  const motorsOff = !!snapshot?.motors && !snapshot.motors.armed;
-  const status = snapshot?.status;
-  const trip = snapshot?.trip ?? null;
+  } = useRobot(
+    // only what this panel shows: not the pose, speed and scans that change every tick
+    useShallow((s) => ({
+      motors: s.snapshot?.motors,
+      status: s.snapshot?.status,
+      trip: s.snapshot?.trip ?? null,
+      robotFloor: s.snapshot?.floor,
+      pendingGoal: s.pendingGoal,
+      previewPath: s.previewPath,
+      clickMode: s.clickMode,
+      client: s.client,
+      clearPending: s.clearPending,
+      sendPending: s.sendPending,
+      cancel: s.cancel,
+      confirmElevator: s.confirmElevator,
+      returnHome: s.returnHome,
+      setClickMode: s.setClickMode,
+      simSpeed: s.simSpeed,
+    })),
+  );
+  const motorsOff = !!motors && !motors.armed;
   const active = status === 'navigating' || status === 'blocked' || status === 'awaiting_elevator';
   const riding = status === 'riding';
   const destinations = building.floors.flatMap((f) => f.destinations);
-  const crossFloor = pendingGoal?.floor !== undefined && pendingGoal.floor !== snapshot?.floor;
+  const crossFloor = pendingGoal?.floor !== undefined && pendingGoal.floor !== robotFloor;
   const dist = previewDistance(previewPath);
   const name = BRAND.name.toLowerCase();
 
@@ -35,8 +57,8 @@ export function MissionControls({ building }: { building: Building }) {
     <section className="space-y-3">
       {trip && (status === 'awaiting_elevator' || riding) && (
         // the robot can't press elevator buttons, so a human has to call it
-        <div className="rotate-[0.6deg] border-2 border-ink bg-marker/70 p-3">
-          <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-soft">
+        <div className="cr-card rotate-[0.6deg] !bg-marker p-3">
+          <span className="cr-label">
             {trip.elevatorName} · floor {trip.fromFloor} → {trip.toFloor}
           </span>
           {riding ? (
@@ -46,7 +68,7 @@ export function MissionControls({ building }: { building: Building }) {
               <p className="font-hand text-2xl leading-tight text-ink">
                 can someone call the elevator for {name}? (going to floor {trip.toFloor})
               </p>
-              <button onClick={confirmElevator} className="btn-stamp mt-2 w-full justify-center py-2 text-base">
+              <button onClick={confirmElevator} className="sticker sticker-red relative mt-3 flex w-full items-center justify-center py-2 text-base">
                 elevator is here ✓
               </button>
             </>
@@ -56,11 +78,10 @@ export function MissionControls({ building }: { building: Building }) {
 
       {/* the shipping label: where it's going, how far, and the send button */}
       {/* z-20: the room list opens over the buttons below */}
-      <div className="relative z-20 rotate-[-0.4deg] bg-card shadow-[2px_3px_0_rgba(31,42,68,.2)]">
-        <div className="airmail h-1.5" />
-        <div className="border-2 border-t-0 border-ink px-3 pb-3 pt-2">
+      <div className="cr-card cr-airmail relative z-20 rotate-[-0.4deg]">
+        <div className="px-3 pb-4 pt-4">
           <div className="flex items-baseline justify-between">
-            <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink-soft">deliver to</span>
+            <h3 className="cr-title">deliver to</h3>
             {pendingGoal && (
               <button onClick={clearPending} className="font-hand text-lg leading-none text-ink-soft hover:text-mail-red">
                 nvm
@@ -86,7 +107,7 @@ export function MissionControls({ building }: { building: Building }) {
           <button
             disabled={!pendingGoal || !previewPath || motorsOff}
             onClick={sendPending}
-            className="btn-stamp mt-2 w-full justify-center py-2 text-base"
+            className="sticker sticker-red relative mt-3 flex w-full items-center justify-center py-2 text-lg"
           >
             {active && pendingGoal ? 'change of plans, go here' : `send ${name}!`}
           </button>
@@ -96,12 +117,14 @@ export function MissionControls({ building }: { building: Building }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <button onClick={cancel} disabled={!active} className="btn-paper justify-center py-1.5 text-sm">
-          ✋ stop
+      <div className="grid grid-cols-2 gap-3">
+        <button onClick={cancel} disabled={!active} className="sticker sticker-sm relative flex items-center justify-center gap-2 py-1.5 text-sm">
+          <HaltIcon />
+          stop
         </button>
-        <button onClick={returnHome} disabled={riding} className="btn-paper justify-center py-1.5 text-sm">
-          ⌂ go home
+        <button onClick={returnHome} disabled={riding} className="sticker sticker-sm relative flex items-center justify-center gap-2 py-1.5 text-sm">
+          <DockIcon />
+          go home
         </button>
       </div>
 

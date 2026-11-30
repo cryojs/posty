@@ -26,7 +26,7 @@ function CenterBar({ value, scale, label, neutral = false }: { value: number; sc
       aria-valuemin={-scale}
       aria-valuemax={scale}
       aria-valuenow={Number(value.toFixed(2))}
-      className="relative h-2.5 overflow-hidden rounded-full border border-ink/30 bg-paper"
+      className="relative h-2.5 overflow-hidden rounded-full bg-[#e3ecf0] shadow-[inset_0_1px_2px_rgba(31,42,68,.14)]"
     >
       <span className="absolute inset-y-0 left-1/2 w-px bg-ink/40" />
       <span
@@ -40,9 +40,9 @@ function CenterBar({ value, scale, label, neutral = false }: { value: number; sc
 function Wheel({ side, mps, valid }: { side: string; mps: number; valid: boolean }) {
   return (
     <div className="min-w-0">
-      <div className="flex items-baseline justify-between gap-1 font-mono text-[10px] text-ink-faint">
-        <span className="uppercase tracking-widest">{side} wheel</span>
-        <span className="tabular-nums text-ink-soft">{valid ? `${mps.toFixed(2)} m/s` : '—'}</span>
+      <div className="flex items-baseline justify-between gap-1">
+        <span className="cr-label">{side} wheel</span>
+        <span className="font-mono text-[10px] tabular-nums text-ink-soft">{valid ? `${mps.toFixed(2)} m/s` : '—'}</span>
       </div>
       <CenterBar value={valid ? mps : 0} scale={SPEED_SCALE} label={`${side} wheel speed`} />
     </div>
@@ -79,11 +79,11 @@ export function MotionPanel() {
   const { heading, turn, turning } = describe(v);
 
   return (
-    <section aria-label="motion" className="space-y-2.5 rounded-[6px_9px_7px_8px] border-2 border-ink/70 bg-card px-3 py-2.5">
+    <section aria-label="motion" className="cr-card space-y-2.5 p-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink">motion</h3>
+        <h3 className="cr-title">motion</h3>
         <span
-          className={`font-mono text-[10px] uppercase tracking-widest ${v.valid ? 'text-stamp-green' : 'text-mail-red'}`}
+          className={`cr-label ${v.valid ? '!text-stamp-green' : '!text-mail-red'}`}
           title={simulated ? 'from the simulator' : 'from wheel odometry, averaged over 0.4 s'}
         >
           {v.valid ? (simulated ? 'simulated' : 'measured') : 'speed unknown'}
@@ -116,7 +116,7 @@ export function MotionPanel() {
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-3 border-t border-ink/15 pt-2">
+      <div className="grid grid-cols-2 gap-3 border-t border-ink/10 pt-2">
         <Wheel side="left" mps={v.left} valid={v.valid} />
         <Wheel side="right" mps={v.right} valid={v.valid} />
       </div>

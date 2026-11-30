@@ -101,7 +101,7 @@ export function CameraFeed({ plan, streamUrl }: { plan: FloorPlan; streamUrl?: s
           <Clock />
         </div>
       </div>
-      <figcaption className="font-hand text-lg leading-7 text-ink">
+      <figcaption className="px-0.5 pt-1 font-paper text-sm font-semibold leading-6 text-ink">
         {BRAND.short}-cam
         {caption && <span className="text-ink-faint">{caption}</span>}
       </figcaption>

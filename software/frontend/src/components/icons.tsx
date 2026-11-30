@@ -207,3 +207,33 @@ export function SendIcon(p: SVGProps<SVGSVGElement>) {
     </Icon>
   );
 }
+
+/** The stop button: a red stop-sign octagon with a raised hand. Full colour, 20×20. */
+export function HaltIcon(p: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" width="1.25em" height="1.25em" aria-hidden {...p}>
+      <path d="M6.6 1.5h6.8l5.1 5.1v6.8l-5.1 5.1H6.6l-5.1-5.1V6.6z" fill="var(--color-mail-red)" stroke="var(--color-ink)" strokeWidth="1.4" strokeLinejoin="round" />
+      {/* a palm with four fingers up and a thumb out */}
+      <path
+        d="M7.2 11.4V7.1M9.1 10.6V5.9M11 10.6V6.2M12.8 11V7.4M7.2 11.4c0 2.2 1.3 3.4 3.1 3.4s2.9-1.3 2.9-3.2v-1.4l1-1.5"
+        fill="none"
+        stroke="#fffdf7"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** The go-home button: Posty's dock, a little house with a blue roof and a red door. Full colour, 20×20. */
+export function DockIcon(p: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" width="1.25em" height="1.25em" aria-hidden {...p}>
+      <path d="M3.6 9.2v8.3h12.8V9.2" fill="#fffdf7" stroke="var(--color-ink)" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M1.6 10 10 2.6l8.4 7.4z" fill="var(--color-mail-blue)" stroke="var(--color-ink)" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M8.2 17.5v-4.6h3.6v4.6" fill="var(--color-mail-red)" stroke="var(--color-ink)" strokeWidth="1.3" strokeLinejoin="round" />
+      <path d="M13.4 4.6V2.8h1.6v3.2" fill="#fffdf7" stroke="var(--color-ink)" strokeWidth="1.2" strokeLinejoin="round" />
+    </svg>
+  );
+}

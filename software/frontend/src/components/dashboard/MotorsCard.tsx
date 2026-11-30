@@ -28,24 +28,22 @@ export function MotorsCard() {
 
   return (
     <section
-      className={`flex items-center gap-3 rounded-[7px_10px_6px_9px] border-2 px-3 py-2 ${
-        on ? 'border-stamp-green bg-stamp-green/8' : 'border-mail-red/70 bg-mail-red/5'
-      }`}
+      className={`cr-card flex items-center gap-3 border-l-4 px-3 py-2.5 ${on ? 'border-stamp-green' : 'border-mail-red'}`}
     >
       <span className={`h-3 w-3 shrink-0 rounded-full ${on ? 'animate-pulse bg-stamp-green' : 'bg-mail-red'}`} />
       <div className="min-w-0 flex-1">
-        <div className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink">
+        <div className="cr-title !text-base">
           motors {on ? 'on' : motors.arming || busy ? 'starting…' : 'off'}
           {on && motors.source !== 'idle' && <span className="ml-1.5 text-ink-soft">· {motors.source === 'nav' ? 'auto' : 'remote'}</span>}
         </div>
         {!on && why && <p className="truncate text-xs text-ink-soft" title={why}>{why.toLowerCase()}</p>}
       </div>
       {on ? (
-        <button onClick={() => client.disableMotors?.()} className="btn-paper shrink-0 px-2.5 py-1 text-sm">
+        <button onClick={() => client.disableMotors?.()} className="sticker sticker-sm relative shrink-0 px-3 py-1 text-sm">
           turn off
         </button>
       ) : (
-        <button onClick={enable} disabled={busy || offline || motors.arming} className="btn-stamp shrink-0 px-3 py-1 text-sm">
+        <button onClick={enable} disabled={busy || offline || motors.arming} className="sticker sticker-sm sticker-red relative shrink-0 px-3 py-1 text-sm">
           turn on
         </button>
       )}

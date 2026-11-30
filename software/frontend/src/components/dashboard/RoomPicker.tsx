@@ -80,14 +80,14 @@ export function RoomPicker({ destinations, disabled }: { destinations: Destinati
           setOpen((o) => !o);
         }}
         onKeyDown={onKey}
-        className="group flex w-full items-end justify-between gap-2 border-b-2 border-dashed border-ink pb-0.5 text-left outline-none focus-visible:border-solid focus-visible:border-mail-red disabled:opacity-50"
+        className="group mt-1.5 flex w-full items-center justify-between gap-2 rounded-[10px_13px_9px_12px] bg-[#eef3f4] px-3 py-1.5 text-left shadow-[inset_0_1px_2px_rgba(31,42,68,.14)] outline-none hover:bg-[#e6eef1] focus-visible:ring-2 focus-visible:ring-mail-blue disabled:opacity-50"
       >
-        <span className={`truncate font-hand text-3xl leading-tight ${label ? 'text-ink' : 'text-ink-faint'}`}>
+        <span className={`truncate font-paper text-xl font-semibold leading-tight ${label ? 'text-ink' : 'text-ink-faint'}`}>
           {label ?? 'pick a room…'}
         </span>
         <svg
           viewBox="0 0 16 16"
-          className={`mb-2 h-4 w-4 shrink-0 text-ink transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`h-4 w-4 shrink-0 text-ink transition-transform ${open ? 'rotate-180' : ''}`}
           fill="none"
           stroke="currentColor"
           strokeWidth={2}
@@ -106,7 +106,7 @@ export function RoomPicker({ destinations, disabled }: { destinations: Destinati
           id={listId}
           role="listbox"
           aria-label="Rooms"
-          className="absolute left-0 right-0 top-full z-30 mt-2 max-h-72 overflow-y-auto rounded-[4px_7px_5px_6px] border-2 border-ink bg-card py-1 shadow-[3px_4px_0_var(--color-ink)]"
+          className="cr-card absolute left-0 right-0 top-full z-30 mt-2 max-h-72 overflow-y-auto py-1 !shadow-[0_0_0_1px_rgba(31,42,68,.1),0_14px_30px_rgba(31,42,68,.25)]"
         >
           {destinations.map((d, i) => {
             const selected = i === selectedIdx;
@@ -119,15 +119,15 @@ export function RoomPicker({ destinations, disabled }: { destinations: Destinati
                 onPointerEnter={() => setHi(i)}
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => choose(d)}
-                className={`flex cursor-pointer items-center gap-2.5 border-b border-dashed border-ink/15 px-2.5 py-1.5 last:border-b-0 ${
-                  i === hi ? 'bg-marker/70' : ''
+                className={`mx-1 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 ${
+                  i === hi ? 'bg-[#e3eef4]' : ''
                 }`}
               >
                 {/* the key that picks it, as a tiny stamp */}
-                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-[3px] border-[1.5px] border-ink/60 font-mono text-[11px] font-bold text-ink-soft">
+                <span className="cr-kbd grid h-5 w-5 shrink-0 place-items-center !p-0 text-ink-soft">
                   {i < 10 ? (i + 1) % 10 : ''}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
+                <span className="min-w-0 flex-1 truncate font-paper text-sm font-semibold text-ink">
                   {d.name}
                   {multiFloor && <span className="ml-1.5 font-mono text-[10px] font-normal text-ink-soft">floor {d.floor}</span>}
                 </span>

@@ -38,9 +38,9 @@ export function VoiceBanner() {
     <div className="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center px-3" role="status" aria-live="polite">
       <div
         key={shown.id}
-        className="voice-pop max-w-lg rotate-[-1deg] rounded-[10px_14px_9px_12px] border-2 border-ink bg-card px-4 py-2.5 shadow-[4px_4px_0_var(--color-ink)]"
+        className="voice-pop cr-card max-w-lg rotate-[-1deg] px-4 py-2.5 !shadow-[0_0_0_1px_rgba(31,42,68,.08),0_16px_32px_rgba(31,42,68,.25)]"
       >
-        <p className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-widest text-ink-soft">
+        <p className="cr-label flex items-center gap-2">
           <span className="grid h-6 w-6 place-items-center rounded-full bg-marker text-ink">
             <MicIcon className="text-[14px]" />
           </span>
@@ -74,7 +74,7 @@ export function PointerHint() {
   return (
     <div className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[60%] space-y-1">
       {there && fresh && (
-        <p className="w-fit rounded-[7px_10px_6px_9px] border-2 border-ink bg-card px-2 py-0.5 text-sm text-ink shadow-[2px_2px_0_var(--color-ink)]">
+        <p className="cr-tag w-fit px-2 py-0.5 text-sm">
           <span className="mr-1.5 inline-grid h-5 w-5 place-items-center rounded-full bg-marker align-[-4px]">
             <MicIcon className="text-[12px]" />
           </span>
@@ -82,7 +82,7 @@ export function PointerHint() {
         </p>
       )}
       {picked && (
-        <p className="w-fit rounded-[7px_10px_6px_9px] border-2 border-ink bg-card px-2 py-0.5 text-sm text-ink shadow-[2px_2px_0_var(--color-ink)]">
+        <p className="cr-tag w-fit px-2 py-0.5 text-sm">
           “send it” = <b>{picked.name}</b>
         </p>
       )}
@@ -105,7 +105,7 @@ function VoiceOsDot() {
             ? 'VoiceOS drives the real robot; here, talk below'
             : 'VoiceOS isn’t running the Posty app (software/voice/README.md)'
       }
-      className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider ${live ? 'text-stamp-green' : 'text-ink-faint'}`}
+      className={`cr-label inline-flex items-center gap-1.5 ${live ? '!text-stamp-green' : '!text-ink-faint'}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${live ? 'animate-pulse bg-stamp-green' : 'bg-ink/25'}`} />
       VoiceOS
@@ -227,7 +227,7 @@ function Composer() {
     setText('');
   };
   return (
-    <form onSubmit={submit} className="flex items-center gap-1.5 border-t-[1.5px] border-dashed border-ink/20 p-1.5">
+    <form onSubmit={submit} className="flex items-center gap-1.5 border-t border-ink/[.08] p-1.5">
       <button
         type="button"
         onPointerDown={(e) => {
@@ -295,7 +295,7 @@ export function VoicePanel({ title }: { title: ReactNode }) {
           <SpeakToggle />
         </span>
       </div>
-      <div className="overflow-hidden rounded-[9px_12px_8px_11px] border-[1.5px] border-ink/35 bg-card">
+      <div className="cr-card overflow-hidden">
         <ol ref={list} className="max-h-72 min-h-28 space-y-2.5 overflow-y-auto px-2.5 py-2.5">
           {thread.length === 0 && (
             <li className="py-4 text-center font-hand text-lg leading-snug text-ink-faint">point at a room and say “go there”</li>
@@ -307,7 +307,7 @@ export function VoicePanel({ title }: { title: ReactNode }) {
               </p>
               <p
                 className={`w-fit max-w-[85%] rounded-[12px_12px_12px_3px] px-2.5 py-1 text-[13px] leading-snug ${
-                  c.ok ? 'bg-paper-2 text-ink' : 'bg-mail-red/10 text-mail-red'
+                  c.ok ? 'bg-[#e3eef4] text-ink' : 'bg-mail-red/10 text-mail-red'
                 }`}
               >
                 {c.reply}
