@@ -82,5 +82,7 @@ export const BUILD: Moment[] = [
  */
 export const DEMO_VIDEO: { src?: string; poster?: string } = {};
 
-/** Everyone who built Posty, by GitHub account (contributors here and to the hardware repo). */
-export const TEAM: string[] = ['cryojs', 'kadiralpay08', 'Andre5123', 'ShAkEuP134', 'otterbox901', 'harrywei535', 'keon-e', 'OlivierA-Y'];
+/** Everyone who built Posty, by GitHub account (contributors here and to the hardware repo), A to Z. */
+export const TEAM: string[] = ['Andre5123', 'cryojs', 'harrywei535', 'kadiralpay08', 'keon-e', 'OlivierA-Y', 'otterbox901', 'ShAkEuP134'].sort((a, b) =>
+  a.localeCompare(b, 'en', { sensitivity: 'base' }),
+);
